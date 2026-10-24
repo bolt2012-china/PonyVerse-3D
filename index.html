@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>小马捏捏 · 3D 小马形象生成</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-badge">PONY</span>
+          <h1>小马捏捏</h1>
+        </div>
+
+        <div class="mode-switcher" role="tablist" aria-label="编辑模式">
+          <button class="mode-btn active" data-mode="camera" title="拖动旋转，滚轮缩放">
+            <span>查看</span>
+          </button>
+          <button class="mode-btn" data-mode="hair_spline" title="点选一缕头发后编辑；R 旋转，G 移动">
+            <span>鬃毛</span>
+          </button>
+          <button class="mode-btn" data-mode="eye_gaze" title="在眼睛上拖动改视线，滚轮调虹膜">
+            <span>眼睛</span>
+          </button>
+          <button class="mode-btn" data-mode="cutie_mark" title="在身上拖动标志，滚轮缩放，Shift+滚轮旋转">
+            <span>标志</span>
+          </button>
+        </div>
+
+        <div class="top-actions">
+          <button id="btn-random-pony" class="action-btn magic-btn">随机</button>
+          <button id="btn-undo" class="action-btn" title="Ctrl+Z" disabled>撤销</button>
+          <button id="btn-redo" class="action-btn" title="Ctrl+Y" disabled>重做</button>
+          <button id="btn-turntable" class="action-btn">转台</button>
+          <button id="btn-screenshot" class="action-btn primary">存图</button>
+          <button id="btn-share" class="action-btn share">分享</button>
+          <button id="btn-export-glb" class="action-btn accent">导出 GLB</button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <aside class="sidebar left-sidebar">
+          <section class="panel-card ponify-hero-card">
+            <div class="card-title-row">
+              <h2>照片变小马</h2>
+            </div>
+            <p class="hint-text">传一张正脸角色图，自动生成，再慢慢改。</p>
+            <label for="input-ponify-photo" class="ponify-upload-zone">
+              <div class="ponify-upload-inner">
+                <img id="ponify-preview-img" class="ponify-thumb" alt="" hidden />
+                <div class="ponify-upload-text">
+                  <strong>选择图片</strong>
+                  <span>PNG / JPG / WebP</span>
+                </div>
+              </div>
+              <input id="input-ponify-photo" type="file" accept="image/*" hidden />
+            </label>
+            <div id="ponify-result-bar" class="ponify-result-bar" hidden>
+              <div id="ponify-palette-dots" class="palette-dots"></div>
+              <p id="ponify-summary-text" class="ponify-summary"></p>
+              <button id="btn-ponify-share" class="action-btn share ponify-share-btn">生成分享海报</button>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>角色</h2>
+            <div id="character-preset-grid" class="preset-grid"></div>
+          </section>
+
+          <section class="panel-card">
+            <h2>身体</h2>
+            <div class="form-row">
+              <label for="input-pony-name">名字</label>
+              <input id="input-pony-name" type="text" value="Twilight Sparkle" />
+            </div>
+            <div class="form-row">
+              <label for="select-species">种族</label>
+              <select id="select-species"></select>
+            </div>
+            <p id="species-desc" class="hint-text"></p>
+            <div class="form-row checkbox-row">
+              <label>
+                <input id="check-horn-glow" type="checkbox" checked />
+                角发光
+              </label>
+              <input id="color-horn-glow" type="color" value="#ff5cb8" />
+            </div>
+            <div class="form-row checkbox-row">
+              <label>
+                <input id="check-ethereal-hair" type="checkbox" />
+                鬃毛飘动
+              </label>
+            </div>
+
+            <div class="form-row">
+              <label for="select-body-type">体型</label>
+              <select id="select-body-type"></select>
+            </div>
+            <p id="body-type-desc" class="hint-text"></p>
+
+            <div class="slider-group">
+              <div class="slider-row">
+                <label>身高 <span id="val-height">1.00</span></label>
+                <input id="slider-height" type="range" min="0.70" max="1.30" step="0.01" value="1.0" />
+              </div>
+              <div class="slider-row">
+                <label>胖瘦 <span id="val-torso">0.98</span></label>
+                <input id="slider-torso" type="range" min="0.78" max="1.28" step="0.01" value="0.98" />
+              </div>
+              <div class="slider-row">
+                <label>腿长 <span id="val-leg">1.00</span></label>
+                <input id="slider-leg" type="range" min="0.75" max="1.35" step="0.01" value="1.0" />
+              </div>
+              <div class="slider-row">
+                <label>头大小 <span id="val-head">1.08</span></label>
+                <input id="slider-head" type="range" min="0.88" max="1.32" step="0.01" value="1.08" />
+              </div>
+              <div class="slider-row">
+                <label>嘴型 圆 ↔ 方 <span id="val-muzzle">0.05</span></label>
+                <input id="slider-muzzle" type="range" min="0.0" max="1.0" step="0.02" value="0.05" />
+              </div>
+              <div class="slider-row">
+                <label>角长 <span id="val-horn">1.00</span></label>
+                <input id="slider-horn" type="range" min="0.50" max="1.65" step="0.02" value="1.0" />
+              </div>
+              <div class="slider-row">
+                <label>翅膀 张 ↔ 收 <span id="val-wing-fold">0.22</span></label>
+                <input id="slider-wing-fold" type="range" min="0.0" max="1.0" step="0.02" value="0.22" />
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>颜色</h2>
+            <div class="color-grid">
+              <div class="color-item">
+                <label>毛色</label>
+                <input id="color-coat" type="color" value="#d3a7eb" />
+              </div>
+              <div class="color-item">
+                <label>耳内</label>
+                <input id="color-coat-sec" type="color" value="#be8ee0" />
+              </div>
+              <div class="color-item">
+                <label>蹄子</label>
+                <input id="color-hoof" type="color" value="#c797e3" />
+              </div>
+              <div class="color-item">
+                <label>发色</label>
+                <input id="color-mane-1" type="color" value="#2b356e" />
+              </div>
+              <div class="color-item">
+                <label>挑染 1</label>
+                <input id="color-mane-2" type="color" value="#ef3e96" />
+              </div>
+              <div class="color-item">
+                <label>挑染 2</label>
+                <input id="color-mane-3" type="color" value="#854ec2" />
+              </div>
+            </div>
+          </section>
+        </aside>
+
+        <section class="viewport-wrapper">
+          <div id="canvas-container" class="canvas-container"></div>
+
+          <div class="stage-name-badge">
+            <div class="avatar-dot"></div>
+            <div>
+              <strong id="stage-pony-name">Twilight Sparkle</strong>
+              <span id="stage-pony-tag">天角兽</span>
+            </div>
+          </div>
+
+          <div class="camera-bar">
+            <button data-cam="full" class="cam-btn">全身</button>
+            <button data-cam="head" class="cam-btn">脸</button>
+            <button data-cam="flank" class="cam-btn">标志</button>
+            <button data-cam="tail" class="cam-btn">尾巴</button>
+          </div>
+
+          <div id="status-toast" class="status-toast">拖动旋转，滚轮缩放</div>
+        </section>
+
+        <aside class="sidebar right-sidebar">
+          <section class="panel-card">
+            <div class="card-title-row">
+              <h2>眼睛</h2>
+              <button id="btn-focus-eye" class="tiny-link-btn">看脸</button>
+            </div>
+            <div class="form-row">
+              <label for="select-eye-shape">眼型</label>
+              <select id="select-eye-shape"></select>
+            </div>
+            <p id="eye-shape-desc" class="hint-text"></p>
+
+            <div class="color-grid">
+              <div class="color-item">
+                <label>瞳色 深</label>
+                <input id="color-iris-1" type="color" value="#5c2a86" />
+              </div>
+              <div class="color-item">
+                <label>瞳色 浅</label>
+                <input id="color-iris-2" type="color" value="#c38ef0" />
+              </div>
+              <div class="color-item">
+                <label>眼影</label>
+                <input id="color-eyeshadow" type="color" value="#6ec6ff" />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <label for="select-eye-highlight">高光</label>
+              <select id="select-eye-highlight">
+                <option value="classic_dual">双点</option>
+                <option value="sparkle">星星</option>
+                <option value="heart">爱心</option>
+                <option value="minimal">单点</option>
+              </select>
+            </div>
+
+            <div class="slider-row">
+              <label>虹膜 <span id="val-iris-scale">1.02</span></label>
+              <input id="slider-iris-scale" type="range" min="0.65" max="1.28" step="0.02" value="1.02" />
+            </div>
+            <div class="slider-row">
+              <label>瞳孔 <span id="val-pupil-scale">0.85</span></label>
+              <input id="slider-pupil-scale" type="range" min="0.35" max="1.30" step="0.02" value="0.85" />
+            </div>
+            <div class="slider-row">
+              <label>眼皮 <span id="val-eyelid-upper">0.05</span></label>
+              <input id="slider-eyelid-upper" type="range" min="0.0" max="0.72" step="0.02" value="0.05" />
+            </div>
+            <div class="slider-row">
+              <label>眼角 垂 ↔ 翘 <span id="val-eye-tilt">0.00</span></label>
+              <input id="slider-eye-tilt" type="range" min="-0.35" max="0.35" step="0.01" value="0" />
+            </div>
+            <div class="form-row checkbox-row">
+              <label>
+                <input id="check-eyelashes" type="checkbox" checked />
+                睫毛
+              </label>
+              <label>
+                <input id="check-freckles" type="checkbox" />
+                雀斑
+              </label>
+              <button id="btn-center-gaze" class="mini-btn">看正前</button>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>表情</h2>
+            <p class="expression-label">眼睛</p>
+            <div class="expression-grid" id="eye-expression-grid">
+              <button class="mini-btn" data-eye-expression="normal">正常</button>
+              <button class="mini-btn" data-eye-expression="smiling">笑眼</button>
+              <button class="mini-btn" data-eye-expression="closed">眯眼</button>
+              <button class="mini-btn" data-eye-expression="wink">眨眼</button>
+              <button class="mini-btn" data-eye-expression="half">半眯</button>
+              <button class="mini-btn" data-eye-expression="wide">睁大</button>
+              <button class="mini-btn" data-eye-expression="sad">委屈</button>
+              <button class="mini-btn" data-eye-expression="angry">瞪眼</button>
+            </div>
+            <p class="expression-label">嘴巴</p>
+            <div class="expression-grid" id="mouth-expression-grid">
+              <button class="mini-btn" data-mouth-expression="smile">微笑</button>
+              <button class="mini-btn" data-mouth-expression="neutral">抿嘴</button>
+              <button class="mini-btn" data-mouth-expression="grin">咧嘴</button>
+              <button class="mini-btn" data-mouth-expression="laugh">张嘴笑</button>
+              <button class="mini-btn" data-mouth-expression="tongue">吐舌</button>
+              <button class="mini-btn" data-mouth-expression="smirk">坏笑</button>
+              <button class="mini-btn" data-mouth-expression="o">O 型</button>
+              <button class="mini-btn" data-mouth-expression="frown">撇嘴</button>
+              <button class="mini-btn" data-mouth-expression="pout">不满</button>
+            </div>
+            <div class="form-row checkbox-row">
+              <label>
+                <input id="check-blush" type="checkbox" />
+                脸红
+              </label>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>配饰</h2>
+            <div class="wardrobe-grid">
+              <div class="form-row">
+                <label for="select-headwear">头上</label>
+                <select id="select-headwear">
+                  <option value="none">无</option>
+                  <option value="princess_tiara">皇冠</option>
+                  <option value="hair_bow">蝴蝶结</option>
+                  <option value="cowboy_hat">牛仔帽</option>
+                  <option value="magical_witch_hat">巫师帽</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="select-eyewear">眼镜</label>
+                <select id="select-eyewear">
+                  <option value="none">无</option>
+                  <option value="round_glasses">圆框眼镜</option>
+                  <option value="wonderbolt_goggles">护目镜</option>
+                  <option value="star_shades">星星墨镜</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="select-neckwear">脖子</label>
+                <select id="select-neckwear">
+                  <option value="none">无</option>
+                  <option value="royal_peytral">金胸饰</option>
+                  <option value="cozy_scarf">围巾</option>
+                  <option value="bowtie_collar">领结</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="select-legwear">腿上</label>
+                <select id="select-legwear">
+                  <option value="none">无</option>
+                  <option value="striped_socks">条纹袜</option>
+                  <option value="golden_shoes">金蹄靴</option>
+                </select>
+              </div>
+            </div>
+            <div class="slider-row">
+              <label>头饰大小 <span id="val-acc-head-scale">1.00</span></label>
+              <input id="slider-acc-head-scale" type="range" min="0.5" max="1.8" step="0.02" value="1" />
+            </div>
+            <div class="slider-row">
+              <label>眼镜大小 <span id="val-acc-eye-scale">1.00</span></label>
+              <input id="slider-acc-eye-scale" type="range" min="0.6" max="1.5" step="0.02" value="1" />
+            </div>
+            <div class="slider-row">
+              <label>颈饰大小 <span id="val-acc-neck-scale">1.00</span></label>
+              <input id="slider-acc-neck-scale" type="range" min="0.6" max="1.6" step="0.02" value="1" />
+            </div>
+            <div class="slider-row">
+              <label>袜子长度 <span id="val-acc-leg-scale">1.00</span></label>
+              <input id="slider-acc-leg-scale" type="range" min="0.4" max="1.6" step="0.02" value="1" />
+            </div>
+            <div class="form-row checkbox-row">
+              <label for="color-acc-accent">配饰颜色</label>
+              <input id="color-acc-accent" type="color" value="#ffd166" />
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>鬃毛和尾巴</h2>
+            <div class="form-row">
+              <label for="select-mane-preset">发型</label>
+              <select id="select-mane-preset">
+                <option value="twilight_straight">直发齐刘海</option>
+                <option value="rainbow_spiky">短碎发</option>
+                <option value="pinkie_curly">蓬蓬卷</option>
+                <option value="rarity_coils">大波浪</option>
+                <option value="fluttershy_flowing">侧披长发</option>
+                <option value="applejack_tied">低马尾</option>
+                <option value="hime_cut">姬发（樱花妹齐刘海）</option>
+                <option value="center_part">中分</option>
+                <option value="twin_tails">双马尾</option>
+                <option value="odango_buns">丸子头</option>
+                <option value="wolf_cut">狼尾</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="select-tail-preset">尾巴</label>
+              <select id="select-tail-preset">
+                <option value="twilight_straight">直尾</option>
+                <option value="rainbow_layered">分层尾</option>
+                <option value="pinkie_poofy">蓬蓬尾</option>
+                <option value="rarity_curled">卷尾</option>
+                <option value="fluttershy_swept">长拖尾</option>
+                <option value="applejack_banded">扎束尾</option>
+              </select>
+            </div>
+
+            <div class="sub-box">
+              <div class="sub-header">
+                <span>选中的一缕</span>
+                <span id="selected-strand-label" class="badge">-</span>
+              </div>
+              <div class="btn-row">
+                <button id="btn-hair-tool-translate" class="mini-btn active" title="G">移动</button>
+                <button id="btn-hair-tool-rotate" class="mini-btn" title="R">旋转整缕</button>
+              </div>
+              <div class="slider-row">
+                <label>粗细 <span id="val-strand-radius">0.15</span></label>
+                <input id="slider-strand-radius" type="range" min="0.05" max="0.28" step="0.005" value="0.15" />
+              </div>
+              <div class="slider-row">
+                <label>卷度 <span id="val-strand-twist">0.00</span></label>
+                <input id="slider-strand-twist" type="range" min="-2.5" max="2.5" step="0.05" value="0.0" />
+              </div>
+              <div class="slider-row">
+                <label>挑染宽度 <span id="val-strand-streak">0.42</span></label>
+                <input id="slider-strand-streak" type="range" min="0.0" max="0.85" step="0.02" value="0.42" />
+              </div>
+              <div class="add-strand-row">
+                <select id="select-strand-template" aria-label="添加的鬃毛类型"></select>
+                <label class="inline-check" title="左右各加一缕">
+                  <input id="check-strand-mirror" type="checkbox" checked />
+                  对称
+                </label>
+                <button id="btn-add-mane-strand" class="mini-btn">+ 鬃毛</button>
+              </div>
+              <div class="btn-row">
+                <button id="btn-add-tail-strand" class="mini-btn">+ 尾毛</button>
+                <button id="btn-dup-strand" class="mini-btn" title="复制选中的一缕（Ctrl+D）">复制</button>
+                <button id="btn-del-strand" class="mini-btn danger">删除</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel-card">
+            <h2>可爱标志</h2>
+            <div class="form-row">
+              <label for="select-cutie-preset">图案</label>
+              <select id="select-cutie-preset"></select>
+            </div>
+            <div class="upload-box">
+              <label for="input-cutie-upload" class="upload-label">
+                <span>上传自己的图案</span>
+                <input id="input-cutie-upload" type="file" accept="image/*" hidden />
+              </label>
+            </div>
+            <div class="slider-row">
+              <label>大小 <span id="val-cm-scale">0.22</span></label>
+              <input id="slider-cm-scale" type="range" min="0.08" max="0.45" step="0.01" value="0.22" />
+            </div>
+            <div class="slider-row">
+              <label>旋转 <span id="val-cm-rot">0.00</span></label>
+              <input id="slider-cm-rot" type="range" min="-3.14" max="3.14" step="0.05" value="0.0" />
+            </div>
+            <div class="form-row checkbox-row">
+              <label>
+                <input id="check-cm-enable" type="checkbox" checked />
+                显示
+              </label>
+              <label>
+                <input id="check-cm-mirror" type="checkbox" checked />
+                两侧都贴
+              </label>
+            </div>
+          </section>
+
+          <section class="panel-card hunyuan-card">
+            <h2>3D 模型与存档</h2>
+            <div class="form-row">
+              <label for="input-hunyuan-url">Hunyuan3D 地址</label>
+              <input id="input-hunyuan-url" type="text" value="http://localhost:8080/generate" />
+            </div>
+            <textarea id="textarea-hunyuan-prompt" rows="2" hidden></textarea>
+            <div class="btn-row">
+              <button id="btn-hunyuan-generate" class="mini-btn accent">生成模型</button>
+              <label class="mini-btn file-btn">
+                导入 GLB
+                <input id="input-import-glb" type="file" accept=".glb,.gltf" hidden />
+              </label>
+              <button id="btn-clear-glb" class="mini-btn">移除 GLB</button>
+            </div>
+            <div class="btn-row">
+              <button id="btn-save-json" class="mini-btn">保存</button>
+              <label class="mini-btn file-btn">
+                读取
+                <input id="input-load-json" type="file" accept=".json" hidden />
+              </label>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <div id="share-modal" class="share-modal" hidden>
+      <div class="share-dialog" role="dialog" aria-label="分享海报">
+        <div class="share-preview">
+          <img id="share-poster-img" alt="分享海报" />
+          <div id="share-poster-loading" class="share-loading">画海报中…</div>
+        </div>
+        <div class="share-angle-row">
+          <button class="mini-btn active" data-share-view="hero">侧前方</button>
+          <button class="mini-btn" data-share-view="current">当前视角</button>
+        </div>
+        <div class="share-actions">
+          <button id="btn-share-save" class="action-btn primary">保存图片</button>
+          <button id="btn-share-native" class="action-btn accent" hidden>分享到…</button>
+          <button id="btn-share-close" class="action-btn">关闭</button>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

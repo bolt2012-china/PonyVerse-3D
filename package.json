@@ -1,0 +1,23 @@
+{
+  "name": "ponyverse-3d",
+  "private": true,
+  "version": "1.0.0",
+  "description": "你是什么马？——小马捏捏乐 | 3D 小马形象捏脸与照片一键变小马工坊",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "^0.10.35",
+    "qrcode-generator": "^2.0.4",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.10"
+  }
+}

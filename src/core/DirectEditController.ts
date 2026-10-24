@@ -188,23 +188,26 @@ export class DirectEditController {
     this.eyeSystem.setEditHighlight(mode === 'eye_gaze');
     this.cutieMarkSystem.setGizmoVisible(mode === 'cutie_mark');
 
+    const isTouch = window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth <= 960;
     if (mode === 'hair_spline') {
       this.rebindActiveSelection();
       this.callbacks.onStatusToast(
-        '点一缕头发选中；拖粉色根部整缕平移，按 R 旋转、G 移动'
+        isTouch ? '点头发选中；拖粉色发根整缕移动' : '点一缕头发选中；拖粉色根部整缕平移，按 R 旋转、G 移动'
       );
     } else if (mode === 'eye_gaze') {
       this.sceneManager.focusCameraOn('head');
       this.callbacks.onStatusToast(
-        '在眼睛上拖动改视线，滚轮调虹膜'
+        isTouch ? '在眼睛上拖动改视线' : '在眼睛上拖动改视线，滚轮调虹膜'
       );
     } else if (mode === 'cutie_mark') {
       this.sceneManager.focusCameraOn('flank');
       this.callbacks.onStatusToast(
-        '拖动标志换位置，滚轮缩放，Shift+滚轮旋转'
+        isTouch ? '在臀部拖动标志换位置' : '拖动标志换位置，滚轮缩放，Shift+滚轮旋转'
       );
     } else {
-      this.callbacks.onStatusToast('拖动旋转，右键平移，滚轮缩放');
+      this.callbacks.onStatusToast(
+        isTouch ? '单指拖动旋转，双指缩放与平移' : '拖动旋转，右键平移，滚轮缩放'
+      );
     }
 
     this.callbacks.onModeChanged(mode);
@@ -328,6 +331,7 @@ export class DirectEditController {
       if (hits.length > 0) {
         this.isDraggingEye = true;
         this.sceneManager.orbitControls.enabled = false;
+        this.sceneManager.renderer.domElement.setPointerCapture?.(event.pointerId);
         this.dragStartPointer.copy(this.pointerNdc);
         this.dragStartGaze = {
           x: this.config.eye.gazeX,
@@ -343,6 +347,7 @@ export class DirectEditController {
       if (hits.length > 0) {
         this.isDraggingCutieMark = true;
         this.sceneManager.orbitControls.enabled = false;
+        this.sceneManager.renderer.domElement.setPointerCapture?.(event.pointerId);
         this.applyCutieMarkHitPoint(hits[0].point);
       }
     }

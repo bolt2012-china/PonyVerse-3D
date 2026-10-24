@@ -119,6 +119,7 @@ class ManyPonyStudioApp {
     this.bindUiEvents();
     this.syncUiFromConfig();
     this.directEditController.setMode('camera');
+    this.sceneManager.focusCameraOn('full');
   }
 
   private pushHistorySnapshot(): void {
@@ -300,11 +301,31 @@ class ManyPonyStudioApp {
       this.randomizePony();
     });
 
-    // Mode switcher buttons
+    // Mode switcher buttons & mobile sheet switcher
+    const setMobilePane = (pane: 'left' | 'right' | 'none') => {
+      const workspace = document.querySelector('.workspace') as HTMLElement | null;
+      if (!workspace) return;
+      workspace.dataset.mobilePane = pane;
+      document
+        .querySelectorAll<HTMLButtonElement>('[data-mobile-pane]')
+        .forEach((b) => b.classList.toggle('active', b.dataset.mobilePane === pane));
+      requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    };
+    setMobilePane('left');
+    document.querySelectorAll<HTMLButtonElement>('[data-mobile-pane]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const pane = (btn.dataset.mobilePane as 'left' | 'right' | 'none') || 'left';
+        setMobilePane(pane);
+      });
+    });
+
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode as EditorInteractionMode;
         this.directEditController.setMode(mode);
+        if (mode !== 'camera' && window.innerWidth <= 960) {
+          setMobilePane('right');
+        }
       });
     });
 

@@ -164,21 +164,22 @@ export class SceneManager {
   }
 
   public focusCameraOn(region: 'full' | 'head' | 'flank' | 'tail'): void {
+    const mobileScale = this.camera.aspect < 0.95 ? Math.min(1.38, 1.05 / Math.max(this.camera.aspect, 0.55)) : 1;
     switch (region) {
       case 'full':
-        this.camera.position.set(3.55, 1.45, 1.75);
+        this.camera.position.set(3.55 * mobileScale, 1.45, 1.75 * mobileScale);
         this.orbitControls.target.set(0, 0.96, 0.08);
         break;
       case 'head':
-        this.camera.position.set(1.25, 1.46, 1.48);
+        this.camera.position.set(1.25 * mobileScale, 1.46, 1.48 * mobileScale);
         this.orbitControls.target.set(0, 1.32, 0.36);
         break;
       case 'flank':
-        this.camera.position.set(1.65, 1.0, -0.32);
+        this.camera.position.set(1.65 * mobileScale, 1.0, -0.32);
         this.orbitControls.target.set(0, 0.9, -0.32);
         break;
       case 'tail':
-        this.camera.position.set(1.85, 1.05, -1.45);
+        this.camera.position.set(1.85 * mobileScale, 1.05, -1.45 * mobileScale);
         this.orbitControls.target.set(0, 0.85, -0.68);
         break;
     }

@@ -73,64 +73,68 @@ export class Hunyuan3DService {
   }
 
   /**
-   * Loads a `.glb` or `.gltf` file/blob, auto-normalizes its bounding box to match the pony stage scale,
-   * enables shadows, and mounts it into `targetContainer`.
+   * Loads a `.glb` or `.gltf`, scales it to the pony stage and grounds it at y = 0.
+   * Does not attach it to the scene. `ponyConfig` is set when the file was exported
+   * from this app and still carries the editable pony description.
    */
-  public async loadAndMountGlb(
+  public async loadGlb(
     source: Blob | File | string,
-    targetContainer: THREE.Group,
     targetHeightMeters = 1.45
-  ): Promise<THREE.Group> {
-    const url =
-      typeof source === 'string' ? source : URL.createObjectURL(source);
+  ): Promise<{ model: THREE.Group; ponyConfig: PonyCharacterConfig | null }> {
+    const url = typeof source === 'string' ? source : URL.createObjectURL(source);
 
     try {
       const gltf = await this.gltfLoader.loadAsync(url);
       const modelRoot = gltf.scene;
-      modelRoot.name = 'Hunyuan3DImportedModel';
+      modelRoot.name = 'ImportedGlbModel';
+      const ponyConfig = this.readEmbeddedPonyConfig(modelRoot);
 
-      // Clear previous custom GLB
-      while (targetContainer.children.length > 0) {
-        const child = targetContainer.children[0];
-        targetContainer.remove(child);
-      }
-
-      // Compute bounding box and normalize scale + ground alignment
       const box = new THREE.Box3().setFromObject(modelRoot);
       const size = new THREE.Vector3();
-      const center = new THREE.Vector3();
       box.getSize(size);
-      box.getCenter(center);
-
       const maxDim = Math.max(size.x, size.y, size.z, 0.001);
-      const scale = targetHeightMeters / maxDim;
-      modelRoot.scale.setScalar(scale);
+      modelRoot.scale.setScalar(targetHeightMeters / maxDim);
 
-      // Recompute after scale so bottom sits at y=0 and X/Z are centered
       const scaledBox = new THREE.Box3().setFromObject(modelRoot);
       const scaledCenter = new THREE.Vector3();
       scaledBox.getCenter(scaledCenter);
-
-      modelRoot.position.set(
-        -scaledCenter.x,
-        -scaledBox.min.y,
-        -scaledCenter.z
-      );
+      modelRoot.position.set(-scaledCenter.x, -scaledBox.min.y, -scaledCenter.z);
 
       modelRoot.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          const m = obj as THREE.Mesh;
-          m.castShadow = true;
-          m.receiveShadow = true;
-        }
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
       });
 
-      targetContainer.add(modelRoot);
-      return modelRoot;
+      return { model: modelRoot, ponyConfig };
     } finally {
-      if (typeof source !== 'string') {
-        URL.revokeObjectURL(url);
-      }
+      if (typeof source !== 'string') URL.revokeObjectURL(url);
     }
+  }
+
+  private readEmbeddedPonyConfig(root: THREE.Object3D): PonyCharacterConfig | null {
+    let found: PonyCharacterConfig | null = null;
+    root.traverse((obj) => {
+      if (found) return;
+      const raw = obj.userData?.ponyConfig as unknown;
+      const parsed = typeof raw === 'string' ? this.tryParse(raw) : raw;
+      if (this.isPonyConfig(parsed)) found = parsed;
+    });
+    return found;
+  }
+
+  private tryParse(raw: string): unknown {
+    try {
+      return JSON.parse(raw) as unknown;
+    } catch {
+      return null;
+    }
+  }
+
+  private isPonyConfig(value: unknown): value is PonyCharacterConfig {
+    if (!value || typeof value !== 'object') return false;
+    const cfg = value as Partial<PonyCharacterConfig>;
+    return typeof cfg.species === 'string' && Array.isArray(cfg.maneStrands) && Array.isArray(cfg.tailStrands);
   }
 }

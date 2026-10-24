@@ -1,6 +1,11 @@
 ﻿import * as THREE from 'three';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { EditorInteractionMode, PonyCharacterConfig } from '../types/pony';
+import {
+  AccessoryPose,
+  AccessorySlot,
+  EditorInteractionMode,
+  PonyCharacterConfig,
+} from '../types/pony';
 import { CutieMarkSystem } from './CutieMarkSystem';
 import { EyeSystem } from './EyeSystem';
 import { PonyRigReferences } from './PonyMeshBuilder';
@@ -13,6 +18,7 @@ export interface DirectEditCallbacks {
   onModeChanged: (mode: EditorInteractionMode) => void;
   onStatusToast: (msg: string) => void;
   onHairToolChanged?: (tool: 'translate' | 'rotate') => void;
+  onAccessoryTargetChanged?: (slot: AccessorySlot) => void;
 }
 
 /**
@@ -40,6 +46,8 @@ export class DirectEditController {
   // Whole-strand edit: the gizmo drives a pivot at the root, and the pivot's
   // transform since the last commit is applied to a snapshot of the strand points.
   private hairTool: 'translate' | 'rotate' = 'translate';
+  private accessorySlot: AccessorySlot = 'headwear';
+  private accessoryTool: 'translate' | 'rotate' = 'translate';
   private strandPivot = new THREE.Object3D();
   private pivotStrandId: string | null = null;
   private pivotRoot = new THREE.Vector3();
@@ -92,6 +100,10 @@ export class DirectEditController {
         this.applyPivotToStrand();
         return;
       }
+      if (obj?.name.startsWith('Accessory_')) {
+        this.writeAccessoryPose(obj);
+        return;
+      }
       if (!obj || !obj.userData?.isHairControlHandle) return;
 
       const strandId = obj.userData.strandId as string;
@@ -129,10 +141,15 @@ export class DirectEditController {
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
-    if (this.mode !== 'hair_spline') return;
     const target = event.target as HTMLElement | null;
     if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
     const key = event.key.toLowerCase();
+    if (this.mode === 'accessory') {
+      if (key === 'r') this.editAccessory(this.accessorySlot, 'rotate');
+      else if (key === 'g' || key === 't') this.editAccessory(this.accessorySlot, 'translate');
+      return;
+    }
+    if (this.mode !== 'hair_spline') return;
     if (key === 'r') this.setHairTool('rotate');
     else if (key === 'g' || key === 't') this.setHairTool('translate');
   };
@@ -204,6 +221,8 @@ export class DirectEditController {
       this.callbacks.onStatusToast(
         isTouch ? '在臀部拖动标志换位置' : '拖动标志换位置，滚轮缩放，Shift+滚轮旋转'
       );
+    } else if (mode === 'accessory') {
+      this.attachAccessoryGizmo(true);
     } else {
       this.callbacks.onStatusToast(
         isTouch ? '单指拖动旋转，双指缩放与平移' : '拖动旋转，右键平移，滚轮缩放'
@@ -217,7 +236,112 @@ export class DirectEditController {
     return this.mode;
   }
 
+  public getAccessorySlot(): AccessorySlot {
+    return this.accessorySlot;
+  }
+
+  public getAccessoryTool(): 'translate' | 'rotate' {
+    return this.accessoryTool;
+  }
+
+  /** Remember which slot the next 移动/旋转 acts on. Rebinds the gizmo if already editing. */
+  public rememberAccessorySlot(slot: AccessorySlot): void {
+    this.accessorySlot = slot;
+    if (this.mode === 'accessory') this.attachAccessoryGizmo(true);
+    else this.callbacks.onAccessoryTargetChanged?.(slot);
+  }
+
+  public editAccessory(slot: AccessorySlot, tool: 'translate' | 'rotate'): void {
+    const entering = this.mode !== 'accessory';
+    const slotChanged = slot !== this.accessorySlot;
+    this.accessorySlot = slot;
+    this.accessoryTool = tool;
+    if (entering) this.setMode('accessory');
+    else this.attachAccessoryGizmo(slotChanged);
+  }
+
+  private accessorySlotOf(obj: THREE.Object3D): AccessorySlot | null {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (cur.name.startsWith('Accessory_')) {
+        const slot = cur.name.slice('Accessory_'.length);
+        if (slot === 'headwear' || slot === 'eyewear' || slot === 'neckwear' || slot === 'legwear') {
+          return slot;
+        }
+      }
+      cur = cur.parent;
+    }
+    return null;
+  }
+
+  private findAccessoryPivots(slot: AccessorySlot): THREE.Object3D[] {
+    if (!this.rig) return [];
+    const found: THREE.Object3D[] = [];
+    const name = `Accessory_${slot}`;
+    this.rig.rootGroup.traverse((obj) => {
+      if (obj.name === name) found.push(obj);
+    });
+    return found;
+  }
+
+  private attachAccessoryGizmo(focus: boolean): void {
+    this.transformControls.detach();
+    const pivots = this.findAccessoryPivots(this.accessorySlot);
+    this.transformControls.setMode(this.accessoryTool);
+    this.callbacks.onAccessoryTargetChanged?.(this.accessorySlot);
+    if (pivots.length === 0) {
+      this.callbacks.onStatusToast('这件还没戴上');
+      return;
+    }
+    this.transformControls.attach(pivots[0]);
+    if (focus) {
+      this.sceneManager.focusCameraOn(this.accessorySlot === 'legwear' ? 'full' : 'head');
+    }
+    const label = { headwear: '头饰', eyewear: '眼镜', neckwear: '颈饰', legwear: '腿饰' }[
+      this.accessorySlot
+    ];
+    const verb = this.accessoryTool === 'rotate' ? '旋转' : '移动';
+    this.callbacks.onStatusToast(`${verb}${label}：拖坐标轴，R 旋转，G 移动`);
+  }
+
+  private writeAccessoryPose(obj: THREE.Object3D): void {
+    const basePos = obj.userData.accBasePosition as THREE.Vector3 | undefined;
+    const baseQuat = obj.userData.accBaseQuaternion as THREE.Quaternion | undefined;
+    if (!basePos || !baseQuat) return;
+    const offset = obj.position.clone().sub(basePos);
+    const userQ = baseQuat.clone().invert().multiply(obj.quaternion);
+    const euler = new THREE.Euler().setFromQuaternion(userQ, 'XYZ');
+    const pose: AccessoryPose = {
+      x: Number(offset.x.toFixed(4)),
+      y: Number(offset.y.toFixed(4)),
+      z: Number(offset.z.toFixed(4)),
+      rx: Number(euler.x.toFixed(4)),
+      ry: Number(euler.y.toFixed(4)),
+      rz: Number(euler.z.toFixed(4)),
+    };
+    const slot = this.accessorySlotOf(obj);
+    if (!slot) return;
+    if (slot === 'headwear') this.config.accessories.headwearPose = pose;
+    else if (slot === 'eyewear') this.config.accessories.eyewearPose = pose;
+    else if (slot === 'neckwear') this.config.accessories.neckwearPose = pose;
+    else this.config.accessories.legwearPose = pose;
+
+    if (slot === 'legwear' && this.rig) {
+      this.rig.rootGroup.traverse((other) => {
+        if (other !== obj && other.name === 'Accessory_legwear') {
+          other.position.copy(obj.position);
+          other.quaternion.copy(obj.quaternion);
+        }
+      });
+    }
+    this.callbacks.onConfigMutated(false);
+  }
+
   private rebindActiveSelection(): void {
+    if (this.mode === 'accessory') {
+      this.attachAccessoryGizmo(false);
+      return;
+    }
     if (this.mode !== 'hair_spline') {
       this.transformControls.detach();
       return;
@@ -275,6 +399,21 @@ export class DirectEditController {
     if (event.button !== 0 || !this.rig) return;
     this.updatePointerNdc(event);
     this.raycaster.setFromCamera(this.pointerNdc, this.sceneManager.camera);
+
+    if (this.mode === 'accessory') {
+      if ((this.transformControls as unknown as { axis: string | null }).axis !== null) return;
+      const hits = this.raycaster.intersectObject(this.rig.rootGroup, true);
+      for (const hit of hits) {
+        const slot = this.accessorySlotOf(hit.object);
+        if (!slot) continue;
+        if (slot !== this.accessorySlot) {
+          this.accessorySlot = slot;
+          this.attachAccessoryGizmo(false);
+        }
+        return;
+      }
+      return;
+    }
 
     // 1. Hair Spline Mode: pick control handle or hair strand mesh
     if (this.mode === 'hair_spline') {

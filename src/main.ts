@@ -1,4 +1,5 @@
-﻿import { CutieMarkSystem } from './core/CutieMarkSystem';
+﻿import type { Object3D } from 'three';
+import { CutieMarkSystem } from './core/CutieMarkSystem';
 import { DirectEditController } from './core/DirectEditController';
 import { EyeSystem } from './core/EyeSystem';
 import { PonyMeshBuilder, PonyRigReferences } from './core/PonyMeshBuilder';
@@ -50,6 +51,10 @@ class ManyPonyStudioApp {
   private ponifier: CharacterPonifier;
   private sharePosterBlob: Blob | null = null;
   private shareView: 'hero' | 'current' = 'hero';
+  /** Set while an imported mesh (without editable pony data) is the only thing on stage. */
+  private importedGlb: Object3D | null = null;
+  private importedGlbLabel: string | null = null;
+  private warnedWhileImported = false;
 
   private config: PonyCharacterConfig;
   private currentRig: PonyRigReferences | null = null;
@@ -92,6 +97,10 @@ class ManyPonyStudioApp {
         },
         onModeChanged: (mode) => {
           this.updateModeButtonsUI(mode);
+          this.syncAccessoryEditUi();
+        },
+        onAccessoryTargetChanged: () => {
+          this.syncAccessoryEditUi();
         },
         onStatusToast: (msg) => {
           this.showToast(msg);
@@ -162,9 +171,7 @@ class ManyPonyStudioApp {
   }
 
   private rebuildEntirePony(): void {
-    const prevGlbChildren = this.currentRig
-      ? [...this.currentRig.customGlbContainer.children]
-      : [];
+    if (this.importedGlb?.parent) this.importedGlb.removeFromParent();
 
     while (this.sceneManager.ponyRoot.children.length > 0) {
       const child = this.sceneManager.ponyRoot.children[0];
@@ -173,10 +180,6 @@ class ManyPonyStudioApp {
 
     this.currentRig = this.meshBuilder.buildPonyRig(this.config);
     this.sceneManager.ponyRoot.add(this.currentRig.rootGroup);
-
-    for (const glbChild of prevGlbChildren) {
-      this.currentRig.customGlbContainer.add(glbChild);
-    }
 
     this.hairSystem.buildAllHair(
       this.config,
@@ -198,6 +201,82 @@ class ManyPonyStudioApp {
     );
 
     this.directEditController.setRigAndConfig(this.currentRig, this.config);
+    this.applyImportedGlbVisibility();
+    if (this.importedGlb && !this.warnedWhileImported) {
+      this.warnedWhileImported = true;
+      this.showToast('改动已记下。画面仍是导入的模型，点「移除 GLB」查看可编辑小马');
+    }
+  }
+
+  /** While an imported mesh is active, the procedural pony stays off the stage so the two never overlap. */
+  private applyImportedGlbVisibility(): void {
+    const rig = this.currentRig?.rootGroup;
+    if (!rig) return;
+    if (this.importedGlb) {
+      rig.removeFromParent();
+      this.sceneManager.ponyRoot.add(this.importedGlb);
+      return;
+    }
+    if (rig.parent !== this.sceneManager.ponyRoot) {
+      this.sceneManager.ponyRoot.add(rig);
+    }
+  }
+
+  private showOnlyImportedGlb(model: Object3D, label: string): void {
+    if (this.importedGlb && this.importedGlb !== model) this.disposeObject3D(this.importedGlb);
+    this.importedGlb?.removeFromParent();
+    this.importedGlb = model;
+    this.importedGlbLabel = label;
+    this.warnedWhileImported = false;
+    this.applyImportedGlbVisibility();
+    if (this.directEditController.getMode() !== 'camera') {
+      this.directEditController.setMode('camera');
+    }
+    this.syncStageBadge();
+    this.sceneManager.focusCameraOn('full');
+  }
+
+  private clearImportedGlb(): void {
+    if (this.importedGlb) this.disposeObject3D(this.importedGlb);
+    this.importedGlb?.removeFromParent();
+    this.importedGlb = null;
+    this.importedGlbLabel = null;
+    this.warnedWhileImported = false;
+    this.applyImportedGlbVisibility();
+    this.syncStageBadge();
+    this.sceneManager.focusCameraOn('full');
+  }
+
+  private disposeObject3D(root: Object3D): void {
+    root.traverse((node) => {
+      const mesh = node as Object3D & {
+        isMesh?: boolean;
+        geometry?: { dispose: () => void };
+        material?: { dispose: () => void; isTexture?: boolean } | { dispose: () => void }[];
+      };
+      if (!mesh.isMesh) return;
+      mesh.geometry?.dispose();
+      const materials = Array.isArray(mesh.material) ? mesh.material : mesh.material ? [mesh.material] : [];
+      for (const material of materials) {
+        const record = material as unknown as Record<string, { isTexture?: boolean; dispose?: () => void } | undefined>;
+        for (const value of Object.values(record)) {
+          if (value && typeof value === 'object' && value.isTexture) value.dispose?.();
+        }
+        material.dispose();
+      }
+    });
+  }
+
+  private restoreEditablePony(config: PonyCharacterConfig): void {
+    if (this.importedGlb) this.disposeObject3D(this.importedGlb);
+    this.importedGlb?.removeFromParent();
+    this.importedGlb = null;
+    this.importedGlbLabel = null;
+    this.config = config;
+    this.rebuildEntirePony();
+    this.syncUiFromConfig();
+    this.pushHistorySnapshot();
+    this.sceneManager.focusCameraOn('full');
   }
 
   private initSelectOptions(): void {
@@ -322,6 +401,11 @@ class ManyPonyStudioApp {
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.mode as EditorInteractionMode;
+        if (this.importedGlb && mode !== 'camera') {
+          this.showToast('画面上是导入的模型。先点「移除 GLB」，再改鬃毛、眼睛或标志');
+          this.directEditController.setMode('camera');
+          return;
+        }
         this.directEditController.setMode(mode);
         if (mode !== 'camera' && window.innerWidth <= 960) {
           setMobilePane('right');
@@ -419,9 +503,26 @@ class ManyPonyStudioApp {
       this.showToast('导出中…');
       const prevMode = this.directEditController.getMode();
       this.directEditController.setMode('camera');
-      await exportPonyToGlb(this.currentRig.rootGroup, this.config.name);
-      this.directEditController.setMode(prevMode);
-      this.showToast('已导出 GLB');
+      try {
+        if (this.importedGlb) {
+          await exportPonyToGlb(this.importedGlb, this.importedGlbLabel || this.config.name);
+        } else {
+          const rig = this.currentRig.rootGroup;
+          const previous = rig.userData.ponyConfig as unknown;
+          rig.userData.ponyConfig = JSON.parse(JSON.stringify(this.config)) as PonyCharacterConfig;
+          try {
+            await exportPonyToGlb(rig, this.config.name);
+          } finally {
+            if (previous === undefined) delete rig.userData.ponyConfig;
+            else rig.userData.ponyConfig = previous;
+          }
+        }
+        this.showToast('已导出 GLB');
+      } catch (err) {
+        this.showToast(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        this.directEditController.setMode(prevMode);
+      }
     });
 
     // Basic info & Species
@@ -520,6 +621,9 @@ class ManyPonyStudioApp {
       const el = document.getElementById(id) as HTMLSelectElement;
       el?.addEventListener('change', () => {
         this.config.accessories[key] = el.value as PonyCharacterConfig['accessories'][K];
+        if (key === 'headwear' || key === 'eyewear' || key === 'neckwear' || key === 'legwear') {
+          this.directEditController.rememberAccessorySlot(key);
+        }
         this.rebuildEntirePony();
         this.pushHistorySnapshot();
       });
@@ -553,6 +657,33 @@ class ManyPonyStudioApp {
       this.rebuildEntirePony();
     });
     accColorInput?.addEventListener('change', () => this.pushHistorySnapshot());
+
+    const editAccessory = (tool: 'translate' | 'rotate'): void => {
+      if (this.importedGlb) {
+        this.showToast('画面上是导入的模型。先点「移除 GLB」，再改配饰');
+        return;
+      }
+      const slot = this.directEditController.getAccessorySlot();
+      if (this.config.accessories[slot] === 'none') {
+        this.showToast('先在上面选一件配饰');
+        return;
+      }
+      this.directEditController.editAccessory(slot, tool);
+    };
+    document.getElementById('btn-acc-move')?.addEventListener('click', () => editAccessory('translate'));
+    document
+      .getElementById('btn-acc-rotate')
+      ?.addEventListener('click', () => editAccessory('rotate'));
+    document.getElementById('btn-acc-reset')?.addEventListener('click', () => {
+      const slot = this.directEditController.getAccessorySlot();
+      if (slot === 'headwear') delete this.config.accessories.headwearPose;
+      else if (slot === 'eyewear') delete this.config.accessories.eyewearPose;
+      else if (slot === 'neckwear') delete this.config.accessories.neckwearPose;
+      else delete this.config.accessories.legwearPose;
+      this.rebuildEntirePony();
+      this.pushHistorySnapshot();
+      this.showToast('这件配饰回到原位');
+    });
 
     // Mane & Tail Preset Selectors
     const manePresetSelect = document.getElementById(
@@ -947,11 +1078,14 @@ class ManyPonyStudioApp {
             prompt,
             imageBase64: referencePng,
           });
-          await this.hunyuanService.loadAndMountGlb(
-            glbBlob,
-            this.currentRig.customGlbContainer
-          );
-          this.showToast('模型已生成');
+          const loaded = await this.hunyuanService.loadGlb(glbBlob);
+          if (loaded.ponyConfig) {
+            this.restoreEditablePony(loaded.ponyConfig);
+            this.showToast('已载入这匹小马，可以继续改');
+          } else {
+            this.showOnlyImportedGlb(loaded.model, '生成的模型');
+            this.showToast('模型已生成，画面只留这一份');
+          }
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           this.showToast(
@@ -965,27 +1099,32 @@ class ManyPonyStudioApp {
     ) as HTMLInputElement;
     importGlbInput.addEventListener('change', async () => {
       const file = importGlbInput.files?.[0];
+      importGlbInput.value = '';
       if (!file || !this.currentRig) return;
       try {
         this.showToast('加载中…');
-        await this.hunyuanService.loadAndMountGlb(
-          file,
-          this.currentRig.customGlbContainer
-        );
-        this.showToast(`已导入 ${file.name}`);
+        const loaded = await this.hunyuanService.loadGlb(file);
+        if (loaded.ponyConfig) {
+          this.disposeObject3D(loaded.model);
+          this.restoreEditablePony(loaded.ponyConfig);
+          this.showToast('已载入这匹小马，可以继续改');
+        } else {
+          const label = file.name.replace(/\.glb$/i, '').replace(/\.gltf$/i, '');
+          this.showOnlyImportedGlb(loaded.model, label);
+          this.showToast('只显示这个模型。点「移除 GLB」回到可编辑小马');
+        }
       } catch (err) {
         this.showToast(`导入失败：${String(err)}`);
       }
     });
 
     document.getElementById('btn-clear-glb')?.addEventListener('click', () => {
-      if (!this.currentRig) return;
-      while (this.currentRig.customGlbContainer.children.length > 0) {
-        this.currentRig.customGlbContainer.remove(
-          this.currentRig.customGlbContainer.children[0]
-        );
+      if (!this.importedGlb) {
+        this.showToast('没有导入的模型');
+        return;
       }
-      this.showToast('已移除');
+      this.clearImportedGlb();
+      this.showToast('已回到可编辑小马');
     });
 
     // Save / Load JSON Config
@@ -1159,6 +1298,11 @@ class ManyPonyStudioApp {
   private syncStageBadge(): void {
     const nameEl = document.getElementById('stage-pony-name');
     const tagEl = document.getElementById('stage-pony-tag');
+    if (this.importedGlbLabel) {
+      if (nameEl) nameEl.textContent = this.importedGlbLabel;
+      if (tagEl) tagEl.textContent = '导入的模型';
+      return;
+    }
     if (nameEl) nameEl.textContent = this.config.name;
     if (tagEl) {
       tagEl.textContent = SPECIES_PRESETS[this.config.species].label;
@@ -1337,6 +1481,21 @@ class ManyPonyStudioApp {
     document.querySelectorAll<HTMLButtonElement>('.mode-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.mode === activeMode);
     });
+  }
+
+  private syncAccessoryEditUi(): void {
+    const slot = this.directEditController.getAccessorySlot();
+    const label = { headwear: '头饰', eyewear: '眼镜', neckwear: '颈饰', legwear: '腿饰' }[slot];
+    const target = document.getElementById('acc-edit-target');
+    if (target) target.textContent = label;
+    const editing = this.directEditController.getMode() === 'accessory';
+    const tool = this.directEditController.getAccessoryTool();
+    document
+      .getElementById('btn-acc-move')
+      ?.classList.toggle('active', editing && tool === 'translate');
+    document
+      .getElementById('btn-acc-rotate')
+      ?.classList.toggle('active', editing && tool === 'rotate');
   }
 
   private shareUrl(): string {

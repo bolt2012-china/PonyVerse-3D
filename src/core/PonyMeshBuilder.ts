@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as BufferGeometryUtils from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { SPECIES_PRESETS } from '../data/mlpLorePresets';
-import { MouthExpression, PonyCharacterConfig } from '../types/pony';
+import { AccessoryPose, MouthExpression, PonyCharacterConfig } from '../types/pony';
 import { createAnimeVectorMaterial } from './AnimeShaderUtils';
 
 export interface PonyRigReferences {
@@ -735,7 +735,11 @@ export class PonyMeshBuilder {
         return { rx: r * 0.96, ry: r * 1.02 };
       });
       const sockMesh = new THREE.Mesh(sockGeo, sockMat);
-      group.add(sockMesh);
+      const wearPivot = new THREE.Group();
+      wearPivot.name = 'Accessory_legwear';
+      wearPivot.add(sockMesh);
+      this.stampAccessoryPose(wearPivot, config.accessories.legwearPose);
+      group.add(wearPivot);
     }
 
     return group;
@@ -1024,11 +1028,15 @@ export class PonyMeshBuilder {
     }
 
     if (headItem) {
+      headItem.name = 'Accessory_headwear';
       headItem.scale.setScalar(acc.headwearScale ?? 1);
+      this.stampAccessoryPose(headItem, acc.headwearPose);
       headGroup.add(headItem);
     }
     if (eyeItem) {
+      eyeItem.name = 'Accessory_eyewear';
       eyeItem.scale.setScalar(acc.eyewearScale ?? 1);
+      this.stampAccessoryPose(eyeItem, acc.eyewearPose);
       headGroup.add(eyeItem);
     }
 
@@ -1044,20 +1052,142 @@ export class PonyMeshBuilder {
       const centerGem = new THREE.OctahedronGeometry(0.042, 0);
       centerGem.translate(0, -torsoRadius * 0.25, -torsoLen * 0.01 + torsoRadius * 0.85);
       neckGroup.add(new THREE.Mesh(centerGem, gemMat));
-    } else if (acc.neckwear === 'cozy_scarf' || acc.neckwear === 'bowtie_collar') {
-      const scarfGeo = new THREE.TorusGeometry(
-        torsoRadius * 0.78,
-        acc.neckwear === 'cozy_scarf' ? 0.048 : 0.022,
-        16,
-        32
-      );
-      scarfGeo.rotateX(Math.PI * 0.42);
-      scarfGeo.translate(0, torsoRadius * 0.08, torsoLen * 0.01);
-      neckGroup.add(new THREE.Mesh(scarfGeo, accentMat));
+    } else if (acc.neckwear === 'cozy_scarf') {
+      this.buildCozyScarf(neckGroup, accentMat, torsoRadius);
+    } else if (acc.neckwear === 'bowtie_collar') {
+      const bowGeo = new THREE.TorusGeometry(torsoRadius * 0.78, 0.022, 16, 32);
+      bowGeo.rotateX(Math.PI * 0.42);
+      bowGeo.translate(0, torsoRadius * 0.08, torsoLen * 0.01);
+      neckGroup.add(new THREE.Mesh(bowGeo, accentMat));
     }
-    neckGroup.scale.setScalar(acc.neckwearScale ?? 1);
+    if (acc.neckwear !== 'none') {
+      neckGroup.name = 'Accessory_neckwear';
+      neckGroup.scale.setScalar(acc.neckwearScale ?? 1);
+      this.stampAccessoryPose(neckGroup, acc.neckwearPose);
+    }
     rootAcc.add(neckGroup);
 
     return rootAcc;
+  }
+
+  /** Remembers the authored placement, then adds the user's offset and local rotation. */
+  private stampAccessoryPose(group: THREE.Object3D, pose?: AccessoryPose): void {
+    group.userData.accBasePosition = group.position.clone();
+    group.userData.accBaseQuaternion = group.quaternion.clone();
+    if (!pose) return;
+    group.position.x += pose.x;
+    group.position.y += pose.y;
+    group.position.z += pose.z;
+    group.quaternion.multiply(
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(pose.rx, pose.ry, pose.rz, 'XYZ'))
+    );
+  }
+
+  /** Wrapped neck band plus two fringed tails hanging from one side. */
+  private buildCozyScarf(
+    neckGroup: THREE.Group,
+    material: THREE.Material,
+    torsoRadius: number
+  ): void {
+    const wrapR = torsoRadius * 0.72;
+    const tilt = Math.PI * 0.56;
+    const wrap = new THREE.TorusGeometry(wrapR, 0.042, 12, 40);
+    wrap.rotateX(tilt);
+    wrap.translate(0, 0.015, 0.01);
+    neckGroup.add(new THREE.Mesh(wrap, material));
+
+    // Both tails leave the band on the pony's right (-x) and hang down and out,
+    // one in front of the other, like a scarf thrown over one shoulder.
+    const phi = -0.5;
+    const start = new THREE.Vector3(
+      wrapR * Math.sin(phi),
+      wrapR * Math.cos(phi) * Math.cos(tilt) + 0.015,
+      wrapR * Math.cos(phi) * Math.sin(tilt) + 0.01
+    );
+
+    const hang = (dx: number, drop: number, outward: number, lift: number): void => {
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(start.x + dx, start.y - 0.01, start.z + 0.025 + lift),
+        new THREE.Vector3(
+          start.x + dx - outward * 0.4,
+          start.y - drop * 0.45,
+          start.z + 0.075 + lift
+        ),
+        new THREE.Vector3(start.x + dx - outward, start.y - drop, start.z + 0.06 + lift),
+      ]);
+      const width = 0.074;
+      neckGroup.add(new THREE.Mesh(this.scarfRibbonGeometry(curve, width, 0.022), material));
+
+      const end = curve.getPoint(1);
+      const tangent = curve.getTangent(1).normalize();
+      const side = new THREE.Vector3(1, 0, 0).addScaledVector(tangent, -tangent.x).normalize();
+      const fringeCount = 5;
+      const span = width * 1.1 * 0.8;
+      for (let k = 0; k < fringeCount; k++) {
+        const offset = -span / 2 + (span * k) / (fringeCount - 1);
+        const root = end.clone().addScaledVector(side, offset);
+        const tip = root.clone().addScaledVector(tangent, 0.032);
+        const fringe = new THREE.LineCurve3(root, tip);
+        neckGroup.add(new THREE.Mesh(this.scarfRibbonGeometry(fringe, 0.009, 0.008), material));
+      }
+    };
+    hang(0.03, torsoRadius * 1.25, 0.05, 0);
+    hang(0, torsoRadius * 1.02, 0.11, 0.018);
+  }
+
+  /** Flat scarf tail. Width stays left-right, so the strip does not twist like a path extrude. */
+  private scarfRibbonGeometry(
+    curve: THREE.Curve<THREE.Vector3>,
+    width: number,
+    thickness: number
+  ): THREE.BufferGeometry {
+    const steps = 14;
+    const hw = width / 2;
+    const ht = thickness / 2;
+    const positions: number[] = [];
+    const indices: number[] = [];
+    const p = new THREE.Vector3();
+    const tangent = new THREE.Vector3();
+    const side = new THREE.Vector3();
+    const normal = new THREE.Vector3();
+    const corner = new THREE.Vector3();
+    for (let i = 0; i <= steps; i++) {
+      curve.getPoint(i / steps, p);
+      curve.getTangent(i / steps, tangent).normalize();
+      side.set(1, 0, 0).addScaledVector(tangent, -tangent.x);
+      if (side.lengthSq() < 1e-8) side.set(0, 0, 1);
+      side.normalize();
+      normal.crossVectors(side, tangent).normalize();
+      const flare = THREE.MathUtils.lerp(0.92, 1.1, i / steps);
+      for (const [sx, sn] of [
+        [-hw, -ht],
+        [hw, -ht],
+        [hw, ht],
+        [-hw, ht],
+      ] as const) {
+        corner.copy(p).addScaledVector(side, sx * flare).addScaledVector(normal, sn);
+        positions.push(corner.x, corner.y, corner.z);
+      }
+      if (i === 0) continue;
+      const a = (i - 1) * 4;
+      const b = i * 4;
+      const edges: Array<[number, number]> = [
+        [0, 1],
+        [1, 2],
+        [2, 3],
+        [3, 0],
+      ];
+      for (const [u, v] of edges) {
+        indices.push(a + u, a + v, b + u, b + u, a + v, b + v);
+      }
+    }
+    indices.push(0, 1, 2, 0, 2, 3);
+    const e = steps * 4;
+    indices.push(e, e + 2, e + 1, e, e + 3, e + 2);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
   }
 }

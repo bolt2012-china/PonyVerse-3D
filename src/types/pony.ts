@@ -67,7 +67,21 @@ export type EditorInteractionMode =
   | 'camera'
   | 'hair_spline'
   | 'eye_gaze'
-  | 'cutie_mark';
+  | 'cutie_mark'
+  | 'accessory';
+
+/** Which wardrobe slot the viewport gizmo is editing. */
+export type AccessorySlot = 'headwear' | 'eyewear' | 'neckwear' | 'legwear';
+
+/** Extra pose on top of the accessory's built-in placement. Meters and radians, parent-local. */
+export interface AccessoryPose {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+}
 
 export type HeadwearId =
   | 'none'
@@ -104,6 +118,11 @@ export interface PonyAccessoriesConfig {
   eyewearScale?: number;
   neckwearScale?: number;
   legwearScale?: number;
+  /** User offset on top of the authored placement. Omitted means zero. */
+  headwearPose?: AccessoryPose;
+  eyewearPose?: AccessoryPose;
+  neckwearPose?: AccessoryPose;
+  legwearPose?: AccessoryPose;
 }
 
 export interface Vec3Tuple {

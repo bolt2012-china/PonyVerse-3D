@@ -349,6 +349,18 @@
               <label for="color-acc-accent">配饰颜色</label>
               <input id="color-acc-accent" type="color" value="#ffd166" />
             </div>
+            <div class="sub-box">
+              <div class="sub-header">
+                <span>位置</span>
+                <span id="acc-edit-target">头饰</span>
+              </div>
+              <div class="btn-row">
+                <button id="btn-acc-move" class="mini-btn" type="button">移动</button>
+                <button id="btn-acc-rotate" class="mini-btn" type="button">旋转</button>
+                <button id="btn-acc-reset" class="mini-btn" type="button">复位</button>
+              </div>
+              <p class="hint-text">先选一件配饰，再移动或旋转。点到画面里的另一件，会改调那一件。R 旋转，G 移动。</p>
+            </div>
           </section>
 
           <section class="panel-card">
@@ -465,6 +477,7 @@
               </label>
               <button id="btn-clear-glb" class="mini-btn">移除 GLB</button>
             </div>
+            <p class="hint-text">导入后画面只留这个模型。本页导出的 GLB 带捏马数据，再导入可以继续改。</p>
             <div class="btn-row">
               <button id="btn-save-json" class="mini-btn">保存</button>
               <label class="mini-btn file-btn">

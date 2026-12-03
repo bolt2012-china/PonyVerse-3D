@@ -36,10 +36,13 @@ export class CutieMarkSystem {
 
     // Decals are parented to rootGroup, so project in rootGroup space (bodyMesh has identity
     // transform there). Using bodyMesh directly would bake in the turntable rotation.
-    const surface = new THREE.Mesh(bodyMesh.geometry);
-    surface.updateMatrixWorld(true);
-
     const decalSize = new THREE.Vector3(cm.scale, cm.scale, cm.scale * 0.95);
+    // Only the patch of body under the mark is handed to the decal projector.
+    const patchAround = (center: THREE.Vector3): THREE.Mesh => {
+      const patch = new THREE.Mesh(this.cropGeometry(bodyMesh.geometry, center, cm.scale * 1.1));
+      patch.updateMatrixWorld(true);
+      return patch;
+    };
 
     // 1. Right flank (+X side) projection
     const rightPos = new THREE.Vector3(
@@ -48,7 +51,9 @@ export class CutieMarkSystem {
       cm.position.z
     );
     const rightEuler = new THREE.Euler(0, Math.PI / 2, cm.rotation, 'XYZ');
-    const rightGeo = new DecalGeometry(surface, rightPos, rightEuler, decalSize);
+    const rightSurface = patchAround(rightPos);
+    const rightGeo = new DecalGeometry(rightSurface, rightPos, rightEuler, decalSize);
+    rightSurface.geometry.dispose();
 
     const decalMat = new THREE.MeshBasicMaterial({
       map: this.currentTexture,
@@ -73,7 +78,9 @@ export class CutieMarkSystem {
         cm.position.z
       );
       const leftEuler = new THREE.Euler(0, -Math.PI / 2, -cm.rotation, 'XYZ');
-      const leftGeo = new DecalGeometry(surface, leftPos, leftEuler, decalSize);
+      const leftSurface = patchAround(leftPos);
+      const leftGeo = new DecalGeometry(leftSurface, leftPos, leftEuler, decalSize);
+      leftSurface.geometry.dispose();
       this.leftDecalMesh = new THREE.Mesh(leftGeo, decalMat);
       this.leftDecalMesh.name = 'CutieMarkDecalLeft';
       this.leftDecalMesh.userData = { isCutieMarkDecal: true, side: 'left' };
@@ -95,6 +102,41 @@ export class CutieMarkSystem {
     this.gizmoMarker.visible = this.gizmoVisible;
     this.gizmoMarker.renderOrder = 14;
     rootGroup.add(this.gizmoMarker);
+  }
+
+  /** Triangles with a corner within `radius` of `center`, as a small non-indexed geometry. */
+  private cropGeometry(
+    source: THREE.BufferGeometry,
+    center: THREE.Vector3,
+    radius: number
+  ): THREE.BufferGeometry {
+    const pos = source.attributes.position;
+    const nor = source.attributes.normal;
+    const index = source.index;
+    const triCount = (index ? index.count : pos.count) / 3;
+    const r2 = radius * radius;
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const near = (v: number): boolean => {
+      const dx = pos.getX(v) - center.x;
+      const dy = pos.getY(v) - center.y;
+      const dz = pos.getZ(v) - center.z;
+      return dx * dx + dy * dy + dz * dz < r2;
+    };
+    for (let t = 0; t < triCount; t++) {
+      const a = index ? index.getX(t * 3) : t * 3;
+      const b = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+      const c = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+      if (!near(a) && !near(b) && !near(c)) continue;
+      for (const v of [a, b, c]) {
+        positions.push(pos.getX(v), pos.getY(v), pos.getZ(v));
+        normals.push(nor.getX(v), nor.getY(v), nor.getZ(v));
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    return geo;
   }
 
   public setGizmoVisible(visible: boolean): void {

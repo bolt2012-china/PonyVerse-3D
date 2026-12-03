@@ -1,6 +1,156 @@
 import * as THREE from 'three';
 import { EyeConfig, PonyCharacterConfig, PonyEyeShape } from '../types/pony';
 
+/** Line colour for lashes, lid lines and brows: a deep plum, softer than black. */
+const INK = '#2a1838';
+
+const scratchColor = new THREE.Color();
+const scratchHsl = { h: 0, s: 0, l: 0 };
+
+/** The colour with its lightness multiplied by `lightness` and its saturation raised by `saturate`. */
+function shade(color: string, lightness: number, saturate: number): string {
+  scratchColor.set(color).getHSL(scratchHsl);
+  scratchColor.setHSL(
+    scratchHsl.h,
+    THREE.MathUtils.clamp(scratchHsl.s + saturate, 0, 1),
+    THREE.MathUtils.clamp(scratchHsl.l * lightness, 0, 1)
+  );
+  return `#${scratchColor.getHexString()}`;
+}
+
+function withAlpha(color: string, alpha: number): string {
+  scratchColor.set(color);
+  const r = Math.round(scratchColor.r * 255);
+  const g = Math.round(scratchColor.g * 255);
+  const b = Math.round(scratchColor.b * 255);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** One cubic curve: start, two control points, end. */
+type Cubic = readonly [number, number, number, number, number, number, number, number];
+
+interface EyeOutline {
+  /** Upper lid, from the inner corner to the outer corner. */
+  upper: Cubic[];
+  /** Lower lid, from the outer corner back to the inner corner. */
+  lower: Cubic[];
+}
+
+/**
+ * The six eye silhouettes, in units of the eye's radii around its centre: x grows toward the
+ * outer corner, y downward.
+ */
+const EYE_OUTLINES: Record<PonyEyeShape, EyeOutline> = {
+  // Big and round, outer corner a touch higher.
+  twilight_round: {
+    upper: [[-0.92, 0.08, -0.84, -1.2, 0.9, -1.26, 0.98, -0.06]],
+    lower: [[0.98, -0.06, 0.88, 1.14, -0.78, 1.1, -0.92, 0.08]],
+  },
+  // Upturned almond with a pointed outer corner.
+  rarity_glamour: {
+    upper: [[-0.92, 0.22, -0.45, -0.85, 0.55, -1.05, 1.12, -0.34]],
+    lower: [[1.12, -0.34, 0.78, 0.88, -0.35, 0.92, -0.92, 0.22]],
+  },
+  // Teardrop whose outer corner droops.
+  fluttershy_gentle: {
+    upper: [[-0.92, -0.04, -0.45, -1.02, 0.55, -0.65, 1.04, 0.34]],
+    lower: [[1.04, 0.34, 0.45, 1.02, -0.65, 0.82, -0.92, -0.04]],
+  },
+  // Straight slanted upper lid that turns down sharply at the outer end.
+  rainbow_sporty: {
+    upper: [
+      [-0.92, -0.15, -0.55, -0.6, -0.1, -0.84, 0.3, -0.84],
+      [0.3, -0.84, 0.733, -0.8, 0.96, -0.537, 0.98, -0.05],
+    ],
+    lower: [[0.98, -0.05, 0.72, 0.88, -0.62, 0.88, -0.92, -0.15]],
+  },
+  // Wide rounded square.
+  applejack_classic: {
+    upper: [[-0.92, 0, -0.92, -1.06, 0.98, -1.04, 0.98, 0]],
+    lower: [[0.98, 0, 0.98, 0.98, -0.92, 0.98, -0.92, 0]],
+  },
+  // Slanted almond with two sharp corners.
+  bat_slit: {
+    upper: [[-0.92, 0.18, -0.62, -0.66, -0.02, -1.0, 1.12, -0.3]],
+    lower: [[1.12, -0.3, 0.86, 0.62, 0.2, 1.0, -0.92, 0.18]],
+  },
+};
+
+interface LashSpec {
+  lid: 'upper' | 'lower';
+  /** Where the lash grows, 0–1 along the lid in its drawing direction. */
+  at: number;
+  /** Direction: 0 points straight up, π/2 straight toward the outer side, π straight down. */
+  angle: number;
+  /** Length and root width in canvas pixels. */
+  length: number;
+  width: number;
+  /** 0 = straight; toward 1 the lash leaves the lid at a right angle and then bends over. */
+  curl: number;
+}
+
+function lashes(
+  lid: 'upper' | 'lower',
+  width: number,
+  curl: number,
+  list: Array<[at: number, angle: number, length: number]>
+): LashSpec[] {
+  return list.map(([at, angle, length]) => ({ lid, at, angle, length, width, curl }));
+}
+
+const EYE_LASHES: Record<PonyEyeShape, LashSpec[]> = {
+  twilight_round: lashes('upper', 18, 0.6, [
+    [0.6, 0.35, 40],
+    [0.76, 0.75, 46],
+    [0.9, 1.15, 42],
+  ]),
+  rarity_glamour: [
+    ...lashes('upper', 16, 0.7, [
+      [0.42, 0.1, 44],
+      [0.56, 0.4, 50],
+      [0.7, 0.7, 56],
+      [0.84, 1.0, 60],
+      [0.97, 1.3, 62],
+    ]),
+    ...lashes('lower', 9, 0.3, [
+      [0.1, 2.2, 20],
+      [0.2, 2.45, 20],
+      [0.3, 2.7, 18],
+    ]),
+  ],
+  fluttershy_gentle: lashes('upper', 15, 0.6, [
+    [0.8, 1.2, 46],
+    [0.9, 1.5, 50],
+    [0.99, 1.8, 46],
+  ]),
+  rainbow_sporty: lashes('upper', 17, 0, [
+    [0.5, 0.9, 40],
+    [0.72, 1.0, 46],
+    [0.92, 1.15, 44],
+  ]),
+  applejack_classic: lashes('upper', 18, 0, [
+    [0.5, 0.0, 32],
+    [0.68, 0.4, 32],
+    [0.86, 0.8, 32],
+  ]),
+  bat_slit: lashes('upper', 18, 0.3, [[1.0, 1.0, 54]]),
+};
+
+/** Point and tangent on a chain of cubic curves, `t` running 0–1 over the whole chain. */
+function pointOnCurves(curves: Cubic[], t: number): { x: number; y: number; tx: number; ty: number } {
+  const scaled = THREE.MathUtils.clamp(t, 0, 1) * curves.length;
+  const index = Math.min(Math.floor(scaled), curves.length - 1);
+  const u = scaled - index;
+  const v = 1 - u;
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = curves[index];
+  return {
+    x: v * v * v * x0 + 3 * v * v * u * x1 + 3 * v * u * u * x2 + u * u * u * x3,
+    y: v * v * v * y0 + 3 * v * v * u * y1 + 3 * v * u * u * y2 + u * u * u * y3,
+    tx: 3 * v * v * (x1 - x0) + 6 * v * u * (x2 - x1) + 3 * u * u * (x3 - x2),
+    ty: 3 * v * v * (y1 - y0) + 6 * v * u * (y2 - y1) + 3 * u * u * (y3 - y2),
+  };
+}
+
 interface EyeExpressionState {
   eye: EyeConfig;
   closed: boolean;
@@ -9,10 +159,9 @@ interface EyeExpressionState {
 }
 
 /**
- * Show-Accurate My Little Pony G4 Vector Eye Renderer.
- * Every single PonyEyeShape uses a bespoke custom Bezier silhouette, distinct lash architecture,
- * eyeshadow makeup, cheek freckles, and specular catchlight style so the 6 eye types look
- * unmistakably different at a glance!
+ * Paints the two eyes on canvases and wraps them onto the head.
+ * Each eye shape has its own silhouette and lashes (see EYE_OUTLINES and EYE_LASHES); the
+ * iris, pupil, catchlights, lids and brows are drawn the same way for all of them.
  */
 export class EyeSystem {
   private leftCanvas: HTMLCanvasElement;
@@ -48,7 +197,7 @@ export class EyeSystem {
   ): void {
     this.disposeMeshes(leftEyeAnchor, rightEyeAnchor);
 
-    const eyeGeo = this.createCurvedEyePatchGeometry(0.135, 0.155);
+    const eyeGeo = this.createCurvedEyePatchGeometry(0.15, 0.172);
     const leftGeo = headSurface
       ? this.conformPatchToSurface(eyeGeo.clone(), leftEyeAnchor, headSurface)
       : eyeGeo.clone();
@@ -85,7 +234,7 @@ export class EyeSystem {
     const ringPts: THREE.Vector3[] = [];
     for (let i = 0; i <= 48; i++) {
       const a = (i / 48) * Math.PI * 2;
-      ringPts.push(new THREE.Vector3(Math.cos(a) * 0.125, Math.sin(a) * 0.142, 0.028));
+      ringPts.push(new THREE.Vector3(Math.cos(a) * 0.138, Math.sin(a) * 0.157, 0.028));
     }
     const ringGeo = new THREE.BufferGeometry().setFromPoints(ringPts);
     const ringMat = new THREE.LineBasicMaterial({
@@ -182,6 +331,10 @@ export class EyeSystem {
     const anchorMatrix = anchor.matrix;
     const anchorInverse = anchorMatrix.clone().invert();
     const dir = new THREE.Vector3(0, 0, -1).transformDirection(anchorMatrix);
+    // The sculpted head exposes an exact surface query; imported meshes fall back to ray-casting.
+    const trace = headSurface.userData.traceSurface as
+      | ((origin: THREE.Vector3, dir: THREE.Vector3) => THREE.Vector3 | null)
+      | undefined;
     const probe = new THREE.Mesh(headSurface.geometry, new THREE.MeshBasicMaterial());
     const raycaster = new THREE.Raycaster();
     const origin = new THREE.Vector3();
@@ -189,11 +342,15 @@ export class EyeSystem {
 
     for (let i = 0; i < pos.count; i++) {
       origin.set(pos.getX(i), pos.getY(i), 0.5).applyMatrix4(anchorMatrix);
-      raycaster.set(origin, dir);
-      const hit = raycaster.intersectObject(probe, false)[0];
-      if (!hit) continue;
-      const local = hit.point.applyMatrix4(anchorInverse);
-      pos.setZ(i, local.z + lift);
+      let point: THREE.Vector3 | null;
+      if (trace) {
+        point = trace(origin, dir);
+      } else {
+        raycaster.set(origin, dir);
+        point = raycaster.intersectObject(probe, false)[0]?.point ?? null;
+      }
+      if (!point) continue;
+      pos.setZ(i, point.applyMatrix4(anchorInverse).z + lift);
     }
     pos.needsUpdate = true;
     geo.computeVertexNormals();
@@ -217,8 +374,8 @@ export class EyeSystem {
   }
 
   /**
-   * Traces one of 6 dramatically distinct Bezier eye silhouettes!
-   * `dir` is +1 for Right Eye (outer corner on +X) and -1 for Left Eye (outer corner on -X).
+   * Traces the silhouette of an eye shape.
+   * `dir` is +1 for the right eye (outer corner on +X) and -1 for the left eye.
    */
   private traceBespokeEyePath(
     ctx: CanvasRenderingContext2D,
@@ -227,140 +384,26 @@ export class EyeSystem {
     cy: number,
     rx: number,
     ry: number,
-    dir: 1 | -1
+    dir: 1 | -1,
+    /** Trace only the upper lid, inner corner to outer corner, and leave the path open. */
+    upperOnly = false
   ): void {
+    const outline = EYE_OUTLINES[shape];
+    const sx = dir * rx;
+    const curves = upperOnly ? outline.upper : [...outline.upper, ...outline.lower];
     ctx.beginPath();
-
-    const innerX = cx - dir * rx * 0.92;
-    const outerX = cx + dir * rx * 0.98;
-
-    switch (shape) {
-      case 'twilight_round': {
-        // 1. Twilight Sparkle: Large almond-round anime eye with slight outer lift
-        ctx.moveTo(innerX, cy + ry * 0.12);
-        ctx.bezierCurveTo(
-          cx - dir * rx * 0.65,
-          cy - ry * 1.05,
-          cx + dir * rx * 0.65,
-          cy - ry * 1.08,
-          outerX,
-          cy - ry * 0.08
-        );
-        ctx.bezierCurveTo(
-          cx + dir * rx * 0.65,
-          cy + ry * 0.96,
-          cx - dir * rx * 0.55,
-          cy + ry * 0.92,
-          innerX,
-          cy + ry * 0.12
-        );
-        break;
-      }
-
-      case 'rarity_glamour': {
-        // 2. Rarity: Dramatic upturned cat-eye / almond wing with sharp outer point!
-        const sharpOuterX = cx + dir * rx * 1.12;
-        const sharpOuterY = cy - ry * 0.34;
-        ctx.moveTo(innerX, cy + ry * 0.22);
-        ctx.bezierCurveTo(
-          cx - dir * rx * 0.45,
-          cy - ry * 0.85,
-          cx + dir * rx * 0.55,
-          cy - ry * 1.05,
-          sharpOuterX,
-          sharpOuterY
-        );
-        ctx.bezierCurveTo(
-          cx + dir * rx * 0.78,
-          cy + ry * 0.88,
-          cx - dir * rx * 0.35,
-          cy + ry * 0.92,
-          innerX,
-          cy + ry * 0.22
-        );
-        break;
-      }
-
-      case 'fluttershy_gentle': {
-        // 3. Fluttershy: Teardrop drooping outer corner, super gentle sad/sweet upper arch
-        const droopOuterX = cx + dir * rx * 1.04;
-        const droopOuterY = cy + ry * 0.34;
-        ctx.moveTo(innerX, cy - ry * 0.04);
-        ctx.bezierCurveTo(
-          cx - dir * rx * 0.45,
-          cy - ry * 1.02,
-          cx + dir * rx * 0.55,
-          cy - ry * 0.65,
-          droopOuterX,
-          droopOuterY
-        );
-        ctx.bezierCurveTo(
-          cx + dir * rx * 0.45,
-          cy + ry * 1.02,
-          cx - dir * rx * 0.65,
-          cy + ry * 0.82,
-          innerX,
-          cy - ry * 0.04
-        );
-        break;
-      }
-
-      case 'rainbow_sporty': {
-        // 4. Rainbow Dash: Bold flat-topped sporty diagonal upper lid (cool & confident)
-        ctx.moveTo(innerX, cy - ry * 0.15);
-        // Straighter diagonal athletic upper brow line
-        ctx.lineTo(cx + dir * rx * 0.25, cy - ry * 0.82);
-        ctx.quadraticCurveTo(
-          cx + dir * rx * 0.95,
-          cy - ry * 0.75,
-          outerX,
-          cy - ry * 0.05
-        );
-        ctx.bezierCurveTo(
-          cx + dir * rx * 0.72,
-          cy + ry * 0.88,
-          cx - dir * rx * 0.62,
-          cy + ry * 0.88,
-          innerX,
-          cy - ry * 0.15
-        );
-        break;
-      }
-
-      case 'applejack_classic': {
-        // 5. Applejack: Wide, honest, warm rounded-square country eyes
-        ctx.moveTo(innerX, cy);
-        ctx.bezierCurveTo(
-          innerX,
-          cy - ry * 1.06,
-          outerX,
-          cy - ry * 1.04,
-          outerX,
-          cy
-        );
-        ctx.bezierCurveTo(
-          outerX,
-          cy + ry * 0.98,
-          innerX,
-          cy + ry * 0.98,
-          innerX,
-          cy
-        );
-        break;
-      }
-
-      case 'bat_slit': {
-        // 6. Bat Pony / Dragon: Sharp angular diamond-viper eye
-        const fangOuterX = cx + dir * rx * 1.12;
-        ctx.moveTo(innerX, cy + ry * 0.18);
-        ctx.lineTo(cx - dir * rx * 0.18, cy - ry * 0.88);
-        ctx.lineTo(fangOuterX, cy - ry * 0.28);
-        ctx.lineTo(cx + dir * rx * 0.35, cy + ry * 0.86);
-        ctx.closePath();
-        break;
-      }
+    ctx.moveTo(cx + sx * curves[0][0], cy + ry * curves[0][1]);
+    for (const c of curves) {
+      ctx.bezierCurveTo(
+        cx + sx * c[2],
+        cy + ry * c[3],
+        cx + sx * c[4],
+        cy + ry * c[5],
+        cx + sx * c[6],
+        cy + ry * c[7]
+      );
     }
-    ctx.closePath();
+    if (!upperOnly) ctx.closePath();
   }
 
   private renderEyeCanvas(
@@ -383,6 +426,13 @@ export class EyeSystem {
     const rx = W * 0.35;
     const ry = H * 0.39;
 
+    // Line colours: a deep plum instead of black, and a darker coat tone for the lower lid.
+    const ink = INK;
+    const softLine = shade(coatColor, 0.58, 0.12);
+    const irisDeep = shade(eye.irisPrimaryColor, 0.5, 0.08);
+    const irisDark = shade(eye.irisPrimaryColor, 0.3, 0.05);
+    const irisGlow = shade(eye.irisSecondaryColor, 1.12, 0);
+
     ctx.save();
 
     // Positive tilt raises the outer corner (outer side is +dir in canvas x).
@@ -399,161 +449,142 @@ export class EyeSystem {
       return;
     }
 
-    // 0. Draw Rarity/Princess Eyeshadow Wing BEFORE eye clip if glamour or custom eyeshadow
+    // Eyeshadow sits behind the eye and shows as a band above the upper lid.
     if (eye.shape === 'rarity_glamour') {
-      ctx.save();
       this.traceBespokeEyePath(ctx, eye.shape, cx, cy - 22, rx * 1.06, ry * 1.04, dir);
       ctx.fillStyle = eye.eyeshadowColor || '#6ec6ff';
       ctx.fill();
-      ctx.restore();
     }
 
-    // 1. Define bespoke eye aperture path & fill Sclera
+    // 1. Eye white.
     this.traceBespokeEyePath(ctx, eye.shape, cx, cy, rx, ry, dir);
     ctx.fillStyle = eye.scleraColor;
     ctx.fill();
 
-    // Clip interior
     ctx.save();
     ctx.clip();
 
-    // Soft anime upper sclera shadow
-    const scleraGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy + ry * 0.15);
-    scleraGrad.addColorStop(0, 'rgba(65, 40, 105, 0.25)');
-    scleraGrad.addColorStop(0.4, 'rgba(65, 40, 105, 0.0)');
+    // Shadow the upper lid casts on the white.
+    const scleraGrad = ctx.createLinearGradient(cx, cy - ry, cx, cy - ry * 0.2);
+    scleraGrad.addColorStop(0, 'rgba(92, 78, 132, 0.34)');
+    scleraGrad.addColorStop(1, 'rgba(92, 78, 132, 0)');
     ctx.fillStyle = scleraGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 2. Large Expressive Iris (shifted by interactive gazeX / gazeY)
-    const irisX = cx + eye.gazeX * rx * 0.85;
-    const irisY = cy - eye.gazeY * ry * 0.85;
-    const irisRx = rx * 0.72 * eye.irisScale;
-    const irisRy = ry * 0.78 * eye.irisScale;
+    // 2. Iris: a tall oval that fills most of the eye, as in the show.
+    const irisRx = rx * 0.75 * eye.irisScale;
+    const irisRy = ry * 0.86 * eye.irisScale;
+    const irisX = cx + eye.gazeX * rx * 0.7;
+    const irisY = cy + ry * 0.05 - eye.gazeY * ry * 0.7;
+    const irisPath = (grow = 1): void => {
+      ctx.beginPath();
+      ctx.ellipse(irisX, irisY, irisRx * grow, irisRy * grow, 0, 0, Math.PI * 2);
+    };
 
-    // Outer dark iris ring
-    ctx.beginPath();
-    ctx.ellipse(irisX, irisY, irisRx, irisRy, 0, 0, Math.PI * 2);
-    ctx.fillStyle = eye.irisPrimaryColor;
-    ctx.fill();
-
-    // Rich MLP multi-stop vertical gradient inside iris
-    const irisGrad = ctx.createLinearGradient(
-      irisX,
-      irisY - irisRy,
-      irisX,
-      irisY + irisRy
-    );
-    irisGrad.addColorStop(0.0, '#1c0d30');
-    irisGrad.addColorStop(0.25, eye.irisPrimaryColor);
-    irisGrad.addColorStop(0.7, eye.irisSecondaryColor);
-    irisGrad.addColorStop(1.0, '#ffffff');
-
-    ctx.beginPath();
-    ctx.ellipse(irisX, irisY, irisRx * 0.9, irisRy * 0.9, 0, 0, Math.PI * 2);
+    irisPath();
+    const irisGrad = ctx.createLinearGradient(irisX, irisY - irisRy, irisX, irisY + irisRy);
+    irisGrad.addColorStop(0, irisDeep);
+    irisGrad.addColorStop(0.4, eye.irisPrimaryColor);
+    irisGrad.addColorStop(0.78, eye.irisSecondaryColor);
+    irisGrad.addColorStop(1, irisGlow);
     ctx.fillStyle = irisGrad;
     ctx.fill();
 
-    // Glowing bottom crescent inside iris
-    ctx.beginPath();
-    ctx.ellipse(
+    ctx.save();
+    irisPath();
+    ctx.clip();
+
+    // Fine rays out from the pupil give the iris some grain.
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.045)';
+    const rays = 30;
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * Math.PI * 2 + 0.1;
+      const half = (Math.PI / rays) * (i % 2 === 0 ? 0.42 : 0.22);
+      ctx.beginPath();
+      ctx.moveTo(irisX + Math.cos(a) * irisRx * 0.3, irisY + Math.sin(a) * irisRy * 0.3);
+      ctx.lineTo(irisX + Math.cos(a - half) * irisRx, irisY + Math.sin(a - half) * irisRy);
+      ctx.lineTo(irisX + Math.cos(a + half) * irisRx, irisY + Math.sin(a + half) * irisRy);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Light pooling in the lower half.
+    const glow = ctx.createRadialGradient(
       irisX,
-      irisY + irisRy * 0.22,
-      irisRx * 0.74,
-      irisRy * 0.56,
-      0,
-      0,
-      Math.PI * 2
+      irisY + irisRy * 0.62,
+      irisRy * 0.05,
+      irisX,
+      irisY + irisRy * 0.62,
+      irisRy * 0.72
     );
-    ctx.fillStyle = eye.irisSecondaryColor;
-    ctx.globalAlpha = 0.75;
-    ctx.fill();
-    ctx.globalAlpha = 1.0;
+    glow.addColorStop(0, withAlpha(irisGlow, 0.9));
+    glow.addColorStop(1, withAlpha(irisGlow, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(irisX - irisRx, irisY - irisRy, irisRx * 2, irisRy * 2);
 
-    // 3. Pupil (Oval vs Cat-Slit)
+    // Shadow of the lid across the top of the iris: a crescent that follows its upper edge.
+    ctx.beginPath();
+    ctx.ellipse(irisX, irisY, irisRx * 1.05, irisRy * 1.05, 0, 0, Math.PI * 2);
+    ctx.ellipse(irisX, irisY + irisRy * 0.36, irisRx * 1.12, irisRy * 1.05, 0, 0, Math.PI * 2);
+    ctx.fillStyle = withAlpha(irisDark, 0.36);
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    // Darker rim.
+    irisPath(0.965);
+    ctx.strokeStyle = irisDeep;
+    ctx.lineWidth = irisRx * 0.075;
+    ctx.stroke();
+
+    // 3. Pupil (oval, or a slit for bat ponies).
     const isSlit = eye.shape === 'bat_slit';
-    const pupilRx = isSlit
-      ? irisRx * 0.18 * eye.pupilScale
-      : irisRx * 0.52 * eye.pupilScale;
-    const pupilRy = isSlit
-      ? irisRy * 0.78 * eye.pupilScale
-      : irisRy * 0.62 * eye.pupilScale;
-
+    const pupilRx = irisRx * (isSlit ? 0.17 : 0.45) * eye.pupilScale;
+    const pupilRy = irisRy * (isSlit ? 0.8 : 0.55) * eye.pupilScale;
+    const pupilGrad = ctx.createLinearGradient(irisX, irisY - pupilRy, irisX, irisY + pupilRy);
+    pupilGrad.addColorStop(0, '#140a1e');
+    pupilGrad.addColorStop(0.55, '#1c0f2a');
+    pupilGrad.addColorStop(1, irisDark);
     ctx.beginPath();
     if (isSlit) {
-      // Sharp vertical dragon/bat slit pupil
       ctx.moveTo(irisX, irisY - pupilRy);
       ctx.quadraticCurveTo(irisX + pupilRx * 1.4, irisY, irisX, irisY + pupilRy);
       ctx.quadraticCurveTo(irisX - pupilRx * 1.4, irisY, irisX, irisY - pupilRy);
     } else {
       ctx.ellipse(irisX, irisY, pupilRx, pupilRy, 0, 0, Math.PI * 2);
     }
-    ctx.fillStyle = '#12081c';
+    ctx.fillStyle = pupilGrad;
     ctx.fill();
 
-    // 4. Specular Catchlights (Distinct per style & shape)
-    const hlOffsetX = -dir * irisRx * 0.28;
-    const hlOffsetY = -irisRy * 0.26;
-
+    // 4. Catchlights. Both eyes carry them on the same side, where the stage light is.
+    const hx = irisX + irisRx * 0.34;
+    const hy = irisY - irisRy * 0.36;
+    ctx.fillStyle = '#ffffff';
     if (eye.highlightStyle === 'heart') {
-      // Heart-shaped anime catchlight
-      ctx.fillStyle = '#ffffff';
-      const hx = irisX + hlOffsetX;
-      const hy = irisY + hlOffsetY;
-      const hs = irisRx * 0.28;
+      const hs = irisRx * 0.3;
       ctx.beginPath();
       ctx.moveTo(hx, hy + hs * 0.6);
       ctx.bezierCurveTo(hx - hs, hy - hs * 0.2, hx - hs * 0.5, hy - hs, hx, hy - hs * 0.3);
       ctx.bezierCurveTo(hx + hs * 0.5, hy - hs, hx + hs, hy - hs * 0.2, hx, hy + hs * 0.6);
       ctx.fill();
     } else {
-      // Main large catchlight
+      const big = eye.highlightStyle === 'minimal' ? 0.72 : 1;
       ctx.beginPath();
-      ctx.ellipse(
-        irisX + hlOffsetX,
-        irisY + hlOffsetY,
-        irisRx * 0.27,
-        irisRy * 0.29,
-        -0.2 * dir,
-        0,
-        Math.PI * 2
-      );
-      ctx.fillStyle = '#ffffff';
+      ctx.ellipse(hx, hy, irisRx * 0.29 * big, irisRy * 0.2 * big, -0.55, 0, Math.PI * 2);
       ctx.fill();
-
-      // Secondary lower catchlight
+    }
+    if (eye.highlightStyle !== 'minimal') {
       ctx.beginPath();
-      ctx.arc(
-        irisX - hlOffsetX * 0.78,
-        irisY + irisRy * 0.35,
-        irisRx * 0.12,
-        0,
-        Math.PI * 2
-      );
-      ctx.fillStyle = '#ffffff';
+      ctx.arc(irisX - irisRx * 0.36, irisY + irisRy * 0.42, irisRx * 0.115, 0, Math.PI * 2);
       ctx.fill();
-
-      // Fluttershy & Sparkle extra water-shimmer droplets
-      if (eye.highlightStyle === 'sparkle' || eye.shape === 'fluttershy_gentle') {
-        ctx.beginPath();
-        ctx.arc(
-          irisX + hlOffsetX * 1.25,
-          irisY + irisRy * 0.18,
-          irisRx * 0.085,
-          0,
-          Math.PI * 2
-        );
-        ctx.arc(
-          irisX - hlOffsetX * 1.1,
-          irisY - irisRy * 0.22,
-          irisRx * 0.065,
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
+    }
+    if (eye.highlightStyle === 'sparkle' || eye.shape === 'fluttershy_gentle') {
+      ctx.beginPath();
+      ctx.arc(irisX + irisRx * 0.62, irisY - irisRy * 0.04, irisRx * 0.06, 0, Math.PI * 2);
+      ctx.arc(irisX - irisRx * 0.12, irisY + irisRy * 0.62, irisRx * 0.05, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // 5. Expression Eyelids
+    // 5. Expression eyelids.
     if (eye.eyelidUpper > 0.01) {
       // lidSlant > 0 drops the outer corner (sad), < 0 drops the inner corner (angry).
       const lidY = cy - ry + ry * 1.85 * eye.eyelidUpper;
@@ -570,8 +601,8 @@ export class EyeSystem {
       ctx.lineTo(innerX, -10);
       ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = '#1b0f29';
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 13;
       ctx.beginPath();
       ctx.moveTo(innerX, innerY);
       ctx.quadraticCurveTo(cx, midY, outerX, outerY);
@@ -581,25 +612,37 @@ export class EyeSystem {
     if (eye.eyelidLower > 0.01) {
       const lidY = cy + ry - ry * 1.6 * eye.eyelidLower;
       ctx.fillStyle = coatColor;
-      ctx.fillRect(0, lidY, W, H - lidY);
-      ctx.strokeStyle = '#1b0f29';
-      ctx.lineWidth = 9;
       ctx.beginPath();
       ctx.moveTo(cx - rx * 1.25, lidY);
-      ctx.quadraticCurveTo(cx, lidY - 12, cx + rx * 1.25, lidY);
+      ctx.quadraticCurveTo(cx, lidY - 16, cx + rx * 1.25, lidY);
+      ctx.lineTo(cx + rx * 1.25, H);
+      ctx.lineTo(cx - rx * 1.25, H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = softLine;
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(cx - rx * 1.25, lidY);
+      ctx.quadraticCurveTo(cx, lidY - 16, cx + rx * 1.25, lidY);
       ctx.stroke();
     }
 
-    ctx.restore(); // End eye interior clip
+    ctx.restore(); // end of the clip to the eye opening
 
-    // 6. Bold Anime Eyeliner Stroke around Bespoke Eye Silhouette
-    this.traceBespokeEyePath(ctx, eye.shape, cx, cy, rx, ry, dir);
-    ctx.strokeStyle = '#1a0e28';
-    ctx.lineWidth = eye.shape === 'rarity_glamour' ? 14 : 11;
+    // 6. Lines: a thin soft line round the lower lid, a bold lash line along the upper one.
     ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    this.traceBespokeEyePath(ctx, eye.shape, cx, cy, rx, ry, dir);
+    ctx.strokeStyle = softLine;
+    ctx.lineWidth = 5;
     ctx.stroke();
 
-    // 7. Distinct Eyelash Architecture per Eye Shape!
+    this.traceBespokeEyePath(ctx, eye.shape, cx, cy, rx, ry, dir, true);
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = eye.shape === 'rarity_glamour' ? 21 : 18;
+    ctx.stroke();
+
+    // 7. Lashes, different for every eye shape.
     if (eye.eyelashes) {
       this.drawDistinctEyelashes(ctx, eye.shape, cx, cy, rx, ry, dir);
     }
@@ -612,7 +655,7 @@ export class EyeSystem {
         sad: [cy - ry * 1.16, cy - ry * 0.98, -6],
         angry: [cy - ry * 0.86, cy - ry * 1.14, 6],
       }[state.brow];
-      ctx.strokeStyle = '#1a0e28';
+      ctx.strokeStyle = ink;
       ctx.lineWidth = 12;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -621,9 +664,9 @@ export class EyeSystem {
       ctx.stroke();
     }
 
-    // 8. Applejack / Country Cute Cheek Freckles below outer eye corner
+    // 8. Freckles under the outer corner.
     if (eye.freckles || eye.shape === 'applejack_classic') {
-      ctx.fillStyle = 'rgba(135, 68, 25, 0.72)';
+      ctx.fillStyle = withAlpha(shade(coatColor, 0.62, 0.15), 0.8);
       const fx = cx + dir * rx * 0.48;
       const fy = cy + ry * 1.12;
       const dots = [
@@ -654,7 +697,8 @@ export class EyeSystem {
     const innerX = cx - dir * rx * 0.85;
     const outerX = cx + dir * rx * 0.9;
     const outerY = cy + ry * 0.12;
-    ctx.strokeStyle = '#1a0e28';
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = INK;
     ctx.lineCap = 'round';
     ctx.lineWidth = 16;
     ctx.beginPath();
@@ -662,17 +706,36 @@ export class EyeSystem {
     ctx.quadraticCurveTo(cx, cy - ry * 0.62, outerX, outerY);
     ctx.stroke();
     if (!eye.eyelashes) return;
-    ctx.lineWidth = 10;
     for (let i = 0; i < 2; i++) {
       const sx = outerX - dir * (14 + i * 30);
       const sy = outerY - 10 - i * 22;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.quadraticCurveTo(sx + dir * 14, sy - 22, sx + dir * 34, sy - 26);
-      ctx.stroke();
+      this.drawLash(ctx, sx, sy, sx + dir * 14, sy - 22, sx + dir * 38, sy - 28, 15);
     }
   }
 
+  /** One lash: a curved wedge, wide where it leaves the lid and coming to a point. */
+  private drawLash(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    bendX: number,
+    bendY: number,
+    ex: number,
+    ey: number,
+    width: number
+  ): void {
+    const len = Math.hypot(ex - sx, ey - sy) || 1;
+    const nx = (-(ey - sy) / len) * width * 0.5;
+    const ny = ((ex - sx) / len) * width * 0.5;
+    ctx.beginPath();
+    ctx.moveTo(sx - nx, sy - ny);
+    ctx.quadraticCurveTo(bendX - nx * 0.55, bendY - ny * 0.55, ex, ey);
+    ctx.quadraticCurveTo(bendX + nx * 0.55, bendY + ny * 0.55, sx + nx, sy + ny);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  /** Lashes grow out of the lid line itself, so they follow whatever the eye shape is. */
   private drawDistinctEyelashes(
     ctx: CanvasRenderingContext2D,
     shape: PonyEyeShape,
@@ -682,107 +745,37 @@ export class EyeSystem {
     ry: number,
     dir: 1 | -1
   ): void {
-    ctx.strokeStyle = '#180d26';
-    ctx.fillStyle = '#180d26';
-    ctx.lineCap = 'round';
+    ctx.fillStyle = INK;
+    const outline = EYE_OUTLINES[shape];
+    for (const lash of EYE_LASHES[shape]) {
+      const p = pointOnCurves(outline[lash.lid], lash.at);
+      const px = cx + dir * rx * p.x;
+      const py = cy + ry * p.y;
 
-    switch (shape) {
-      case 'rarity_glamour': {
-        // Rarity: 5 long curled upper glamour lashes + 3 dainty lower lashes!
-        ctx.lineWidth = 10;
-        for (let i = 0; i < 5; i++) {
-          const t = i / 4;
-          const sx = cx + dir * rx * THREE.MathUtils.lerp(-0.15, 0.98, t);
-          const sy = cy - ry * Math.sin(THREE.MathUtils.lerp(1.4, 0.45, t));
-          const ex = sx + dir * (28 + i * 11);
-          const ey = sy - (42 - i * 4);
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.quadraticCurveTo(sx + dir * 8, sy - 28, ex, ey);
-          ctx.stroke();
-        }
-        // Lower lashes
-        ctx.lineWidth = 7;
-        for (let i = 0; i < 3; i++) {
-          const t = i / 2;
-          const sx = cx + dir * rx * THREE.MathUtils.lerp(0.25, 0.82, t);
-          const sy = cy + ry * THREE.MathUtils.lerp(0.82, 0.48, t);
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(sx + dir * 16, sy + 20);
-          ctx.stroke();
-        }
-        break;
+      // Normal of the lid at the root, pointing away from the eye.
+      let nx = -ry * p.ty;
+      let ny = dir * rx * p.tx;
+      const nl = Math.hypot(nx, ny) || 1;
+      nx /= nl;
+      ny /= nl;
+      if (nx * (px - cx) + ny * (py - cy) < 0) {
+        nx = -nx;
+        ny = -ny;
       }
 
-      case 'fluttershy_gentle': {
-        // Fluttershy: 3 long, soft, downward-sweeping side lashes
-        ctx.lineWidth = 9.5;
-        for (let i = 0; i < 3; i++) {
-          const sx = cx + dir * rx * (0.62 + i * 0.18);
-          const sy = cy - ry * (0.55 - i * 0.35);
-          const ex = sx + dir * (42 + i * 6);
-          const ey = sy + (-8 + i * 14);
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.quadraticCurveTo(sx + dir * 24, sy - 14, ex, ey);
-          ctx.stroke();
-        }
-        break;
-      }
-
-      case 'rainbow_sporty': {
-        // Rainbow Dash: 3 swept-back aerodynamic straight wing lashes
-        ctx.lineWidth = 10.5;
-        for (let i = 0; i < 3; i++) {
-          const sx = cx + dir * rx * (0.35 + i * 0.26);
-          const sy = cy - ry * (0.76 - i * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(sx + dir * (38 + i * 8), sy - (22 - i * 5));
-          ctx.stroke();
-        }
-        break;
-      }
-
-      case 'applejack_classic': {
-        // Applejack: 3 thick, spaced-out upright country lashes
-        ctx.lineWidth = 11.5;
-        for (let i = 0; i < 3; i++) {
-          const angle =
-            dir === 1
-              ? THREE.MathUtils.lerp(-Math.PI * 0.58, -Math.PI * 0.22, i / 2)
-              : THREE.MathUtils.lerp(-Math.PI * 0.42, -Math.PI * 0.78, i / 2);
-          const sx = cx + Math.cos(angle) * rx * 0.96;
-          const sy = cy + Math.sin(angle) * ry * 0.96;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.lineTo(sx + Math.cos(angle) * 34, sy + Math.sin(angle) * 34);
-          ctx.stroke();
-        }
-        break;
-      }
-
-      default: {
-        // Twilight Classic: 3 graceful curved radial lashes
-        ctx.lineWidth = 10;
-        for (let i = 0; i < 3; i++) {
-          const angle =
-            dir === 1
-              ? THREE.MathUtils.lerp(-Math.PI * 0.6, -Math.PI * 0.22, i / 2)
-              : THREE.MathUtils.lerp(-Math.PI * 0.4, -Math.PI * 0.78, i / 2);
-          const sx = cx + Math.cos(angle) * rx * 0.95;
-          const sy = cy + Math.sin(angle) * ry * 0.95;
-          const outAngle = angle - dir * 0.22;
-          const ex = sx + Math.cos(outAngle) * 38;
-          const ey = sy + Math.sin(outAngle) * 38;
-          ctx.beginPath();
-          ctx.moveTo(sx, sy);
-          ctx.quadraticCurveTo((sx + ex) * 0.5, sy - 14, ex, ey);
-          ctx.stroke();
-        }
-        break;
-      }
+      const dx = dir * Math.sin(lash.angle);
+      const dy = -Math.cos(lash.angle);
+      const half = lash.length * 0.5;
+      this.drawLash(
+        ctx,
+        px - nx * 5,
+        py - ny * 5,
+        px + (nx * lash.curl + dx * (1 - lash.curl)) * half,
+        py + (ny * lash.curl + dy * (1 - lash.curl)) * half,
+        px + dx * lash.length,
+        py + dy * lash.length,
+        lash.width
+      );
     }
   }
 

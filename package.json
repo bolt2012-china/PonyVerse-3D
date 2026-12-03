@@ -6,7 +6,10 @@
   "type": "module",
   "license": "MIT",
   "scripts": {
+    "vision-assets": "node scripts/fetch-vision-assets.mjs",
+    "predev": "node scripts/fetch-vision-assets.mjs",
     "dev": "vite",
+    "prebuild": "node scripts/fetch-vision-assets.mjs",
     "build": "tsc && vite build",
     "preview": "vite preview"
   },

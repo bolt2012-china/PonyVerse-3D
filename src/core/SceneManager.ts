@@ -28,7 +28,7 @@ export class SceneManager {
 
     // Narrower telephoto FOV (28 deg) eliminates 3D perspective distortion and looks like 2D anime drawing
     this.camera = new THREE.PerspectiveCamera(28, width / height, 0.05, 100);
-    this.camera.position.set(3.55, 1.45, 1.75);
+    this.camera.position.set(3.3, 1.3, 2.1);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -56,7 +56,7 @@ export class SceneManager {
     this.orbitControls = new OrbitControls(this.camera, this.renderer.domElement);
     this.orbitControls.enableDamping = true;
     this.orbitControls.dampingFactor = 0.08;
-    this.orbitControls.target.set(0, 0.96, 0.08);
+    this.orbitControls.target.set(0, 0.88, 0.1);
     this.orbitControls.minDistance = 0.9;
     this.orbitControls.maxDistance = 8.5;
     this.orbitControls.maxPolarAngle = Math.PI * 0.53;
@@ -104,57 +104,57 @@ export class SceneManager {
     const group = new THREE.Group();
     group.name = 'StagePedestal';
 
-    const baseGeo = new THREE.CylinderGeometry(1.08, 1.18, 0.07, 64);
+    const baseGeo = new THREE.CylinderGeometry(1.08, 1.16, 0.06, 64);
     const baseMat = new THREE.MeshBasicMaterial({
-      color: '#fce4f8',
+      color: '#f8f9fc',
     });
     baseMat.userData.outlineParameters = {
-      thickness: 0.003,
-      color: [0.85, 0.55, 0.82],
+      thickness: 0.0024,
+      color: [0.76, 0.8, 0.88],
     };
     const baseMesh = new THREE.Mesh(baseGeo, baseMat);
-    baseMesh.position.y = -0.035;
+    baseMesh.position.y = -0.03;
     group.add(baseMesh);
 
-    const rimGeo = new THREE.TorusGeometry(1.08, 0.022, 16, 96);
+    const rimGeo = new THREE.TorusGeometry(1.08, 0.014, 16, 96);
     rimGeo.rotateX(Math.PI / 2);
-    const rimMat = new THREE.MeshBasicMaterial({ color: '#ff85c0' });
+    const rimMat = new THREE.MeshBasicMaterial({ color: '#d2dae8' });
     const rimMesh = new THREE.Mesh(rimGeo, rimMat);
-    rimMesh.position.y = 0.002;
+    rimMesh.position.y = 0.001;
     group.add(rimMesh);
 
-    // Soft pastel shadow disc under pony
+    // Soft neutral contact shadow under pony
     const shadowGeo = new THREE.CircleGeometry(0.62, 48);
     shadowGeo.rotateX(-Math.PI / 2);
     const shadowMat = new THREE.MeshBasicMaterial({
-      color: '#d8b4e2',
+      color: '#b6c1d4',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.36,
     });
     const shadowDisc = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowDisc.position.y = 0.003;
+    shadowDisc.position.y = 0.002;
     group.add(shadowDisc);
 
     return group;
   }
 
   private createMagicSparkles(): THREE.Points {
-    const count = 75;
+    const count = 42;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const angle = Math.random() * Math.PI * 2;
-      const radius = 0.85 + Math.random() * 1.4;
+      const radius = 1.05 + Math.random() * 1.45;
       positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = 0.2 + Math.random() * 2.0;
+      positions[i * 3 + 1] = 0.25 + Math.random() * 1.9;
       positions[i * 3 + 2] = Math.sin(angle) * radius;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
       color: '#ffffff',
-      size: 0.038,
+      size: 0.026,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.55,
     });
     return new THREE.Points(geo, mat);
   }
@@ -167,20 +167,20 @@ export class SceneManager {
     const mobileScale = this.camera.aspect < 0.95 ? Math.min(1.38, 1.05 / Math.max(this.camera.aspect, 0.55)) : 1;
     switch (region) {
       case 'full':
-        this.camera.position.set(3.55 * mobileScale, 1.45, 1.75 * mobileScale);
-        this.orbitControls.target.set(0, 0.96, 0.08);
+        this.camera.position.set(3.3 * mobileScale, 1.3, 2.1 * mobileScale);
+        this.orbitControls.target.set(0, 0.88, 0.1);
         break;
       case 'head':
-        this.camera.position.set(1.25 * mobileScale, 1.46, 1.48 * mobileScale);
-        this.orbitControls.target.set(0, 1.32, 0.36);
+        this.camera.position.set(1.15 * mobileScale, 1.46, 1.75 * mobileScale);
+        this.orbitControls.target.set(0, 1.34, 0.36);
         break;
       case 'flank':
-        this.camera.position.set(1.65 * mobileScale, 1.0, -0.32);
-        this.orbitControls.target.set(0, 0.9, -0.32);
+        this.camera.position.set(1.65 * mobileScale, 0.9, -0.32);
+        this.orbitControls.target.set(0, 0.8, -0.32);
         break;
       case 'tail':
-        this.camera.position.set(1.85 * mobileScale, 1.05, -1.45 * mobileScale);
-        this.orbitControls.target.set(0, 0.85, -0.68);
+        this.camera.position.set(1.85 * mobileScale, 1.0, -1.45 * mobileScale);
+        this.orbitControls.target.set(0, 0.8, -0.68);
         break;
     }
     this.orbitControls.update();

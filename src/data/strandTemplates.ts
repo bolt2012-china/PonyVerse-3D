@@ -134,11 +134,12 @@ export const MANE_STRAND_TEMPLATES: ManeStrandTemplate[] = [
     label: '丸子',
     mirrorable: true,
     build: () => ({
-      points: pts(bunCoil(0.15, 0.31, -0.06, 0.07)),
-      baseRadius: 0.05,
-      flatness: 0.85,
+      points: pts(bunCoil(0.155, 0.325, -0.06, 0.088)),
+      baseRadius: 0.062,
+      flatness: 1,
       twist: 0,
       streakRatio: 0.2,
+      tipStyle: 'blunt',
     }),
   },
   {

@@ -1,5 +1,8 @@
 node_modules
 dist
+# Fetched by scripts/fetch-vision-assets.mjs
+public/models
+public/mediapipe
 .DS_Store
 *.local
 .vscode

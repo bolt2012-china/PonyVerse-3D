@@ -257,15 +257,19 @@ function mirroredPair(
   ];
 }
 
-/** Coil that winds up and inward around (cx, cy, cz): reads as a round bun. */
+/**
+ * A bun around (cx, cy, cz): the lock comes up from the scalp and winds a little more than
+ * once round a ring tighter than the lock is thick, so the turns close up into a ball.
+ * Use it with a round, blunt lock about 0.7 × `radius` thick.
+ */
 export function bunCoil(cx: number, cy: number, cz: number, radius: number): P[] {
-  const out: P[] = [[cx * 0.82, cy - 0.06, cz]];
-  const turns = 9;
-  for (let k = 0; k < turns; k++) {
-    const t = k / (turns - 1);
-    const a = k * 1.15;
-    const r = radius * Math.sin(Math.PI * (0.18 + 0.82 * (1 - t)) * 0.5 + 0.35);
-    out.push([cx + Math.cos(a) * r, cy - 0.025 + t * radius * 1.3, cz + Math.sin(a) * r]);
+  const ring = radius * 0.55;
+  const out: P[] = [[cx * 0.86, cy - radius, cz]];
+  const steps = 8;
+  for (let k = 0; k <= steps; k++) {
+    const t = k / steps;
+    const a = t * Math.PI * 2.5;
+    out.push([cx + Math.cos(a) * ring, cy + t * radius * 0.3, cz + Math.sin(a) * ring]);
   }
   return out;
 }
@@ -277,14 +281,15 @@ function bluntFringe(cutY: number, streakRatio: number): HairStrandConfig[] {
       id: 'fringe_center',
       name: '刘海',
       region: 'mane',
+      // Runs over the skull (radius 0.275) with just the lock's own thickness in between.
       points: pts([
         [0, 0.25, 0.0],
-        [0, 0.3, 0.15],
-        [0, 0.23, 0.285],
-        [0, cutY, 0.312],
+        [0, 0.292, 0.1],
+        [0, 0.24, 0.2],
+        [0, cutY, 0.287],
       ]),
       baseRadius: 0.115,
-      flatness: 0.3,
+      flatness: 0.19,
       twist: 0,
       streakRatio,
       tipStyle: 'blunt',
@@ -294,11 +299,11 @@ function bluntFringe(cutY: number, streakRatio: number): HairStrandConfig[] {
       ['左刘海', '右刘海'],
       [
         [0.07, 0.25, 0.0],
-        [0.11, 0.29, 0.14],
-        [0.14, 0.22, 0.255],
-        [0.15, cutY, 0.268],
+        [0.105, 0.275, 0.09],
+        [0.14, 0.225, 0.165],
+        [0.155, cutY, 0.237],
       ],
-      { baseRadius: 0.09, flatness: 0.3, twist: 0, streakRatio: 0, tipStyle: 'blunt' }
+      { baseRadius: 0.09, flatness: 0.24, twist: 0, streakRatio: 0, tipStyle: 'blunt' }
     ),
   ];
 }
@@ -595,7 +600,7 @@ export function buildManePresetStrands(preset: ManePresetId): HairStrandConfig[]
             [0.45, -0.24, -0.14],
             [0.4, -0.62, -0.1],
           ],
-          { baseRadius: 0.12, flatness: 0.55, twist: 0.2, streakRatio: 0.35 }
+          { baseRadius: 0.095, flatness: 0.72, twist: 0.2, streakRatio: 0.35 }
         ),
         ...mirroredPair(
           'twin_tie',
@@ -605,7 +610,7 @@ export function buildManePresetStrands(preset: ManePresetId): HairStrandConfig[]
             [0.245, 0.235, -0.09],
           ],
           {
-            baseRadius: 0.05,
+            baseRadius: 0.08,
             flatness: 1,
             twist: 0,
             streakRatio: 0,
@@ -637,21 +642,23 @@ export function buildManePresetStrands(preset: ManePresetId): HairStrandConfig[]
           id: 'odango_bun_l',
           name: '左丸子',
           region: 'mane',
-          points: pts(bunCoil(0.15, 0.31, -0.06, 0.07)),
-          baseRadius: 0.05,
-          flatness: 0.85,
+          points: pts(bunCoil(0.155, 0.325, -0.06, 0.088)),
+          baseRadius: 0.062,
+          flatness: 1,
           twist: 0,
           streakRatio: 0.2,
+          tipStyle: 'blunt',
         },
         {
           id: 'odango_bun_r',
           name: '右丸子',
           region: 'mane',
-          points: pts(bunCoil(-0.15, 0.31, -0.06, 0.07)),
-          baseRadius: 0.05,
-          flatness: 0.85,
+          points: pts(bunCoil(-0.155, 0.325, -0.06, 0.088)),
+          baseRadius: 0.062,
+          flatness: 1,
           twist: 0,
           streakRatio: 0.2,
+          tipStyle: 'blunt',
         },
         ...mirroredPair(
           'odango_tendril',
@@ -676,12 +683,12 @@ export function buildManePresetStrands(preset: ManePresetId): HairStrandConfig[]
           region: 'mane',
           points: [
             { x: 0.0, y: 0.24, z: -0.02 },
-            { x: 0.0, y: 0.29, z: 0.16 },
-            { x: 0.0, y: 0.22, z: 0.29 },
-            { x: 0.0, y: 0.135, z: 0.315 },
+            { x: 0.0, y: 0.292, z: 0.1 },
+            { x: 0.0, y: 0.24, z: 0.2 },
+            { x: 0.0, y: 0.135, z: 0.29 },
           ],
           baseRadius: 0.17,
-          flatness: 0.3,
+          flatness: 0.135,
           twist: 0.0,
           streakRatio: 0.42,
           tipStyle: 'blunt',
@@ -692,9 +699,9 @@ export function buildManePresetStrands(preset: ManePresetId): HairStrandConfig[]
           region: 'mane',
           points: [
             { x: 0.06, y: 0.23, z: 0.0 },
-            { x: 0.14, y: 0.24, z: 0.15 },
-            { x: 0.17, y: 0.14, z: 0.25 },
-            { x: 0.17, y: 0.02, z: 0.255 },
+            { x: 0.14, y: 0.245, z: 0.11 },
+            { x: 0.19, y: 0.14, z: 0.2 },
+            { x: 0.2, y: 0.02, z: 0.235 },
           ],
           baseRadius: 0.105,
           flatness: 0.38,

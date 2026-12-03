@@ -286,11 +286,22 @@ export class DirectEditController {
 
   private attachAccessoryGizmo(focus: boolean): void {
     this.transformControls.detach();
-    const pivots = this.findAccessoryPivots(this.accessorySlot);
+    let pivots = this.findAccessoryPivots(this.accessorySlot);
+    if (pivots.length === 0) {
+      const order: AccessorySlot[] = ['headwear', 'eyewear', 'neckwear', 'legwear'];
+      for (const candidate of order) {
+        const found = this.findAccessoryPivots(candidate);
+        if (found.length > 0) {
+          this.accessorySlot = candidate;
+          pivots = found;
+          break;
+        }
+      }
+    }
     this.transformControls.setMode(this.accessoryTool);
     this.callbacks.onAccessoryTargetChanged?.(this.accessorySlot);
     if (pivots.length === 0) {
-      this.callbacks.onStatusToast('这件还没戴上');
+      this.callbacks.onStatusToast('先给小马戴上一件配饰，再来移动或旋转');
       return;
     }
     this.transformControls.attach(pivots[0]);

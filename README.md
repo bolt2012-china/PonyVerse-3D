@@ -4,67 +4,92 @@
 
 **你是什么马？——小马捏捏乐**
 
-一个在浏览器里捏 3D 小马的网页小工具。可以手捏，也可以传一张真人或二次元正脸照自动生成。
+浏览器里捏一匹 3D 小马。可以手搓，也可以丢一张正脸照（真人、动漫都行）自动生成。
 
-[![在线打开](https://img.shields.io/badge/在线体验-GitHub_Pages-ff4d94?style=flat-square)](https://bolt2012-china.github.io/PonyVerse-3D/)
+[在线打开](https://bolt2012-china.github.io/PonyVerse-3D/) · [MIT](./LICENSE)
+
+[![Pages](https://img.shields.io/badge/GitHub_Pages-在线-ff4d94?style=flat-square)](https://bolt2012-china.github.io/PonyVerse-3D/)
 [![Three.js](https://img.shields.io/badge/Three.js-r170-6b5bff?style=flat-square)](https://threejs.org/)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-Vision-00c2a8?style=flat-square)](https://developers.google.com/mediapipe)
-[![License: MIT](https://img.shields.io/badge/License-MIT-ffbe0b?style=flat-square)](./LICENSE)
 
 <br />
 
-<img src="./docs/studio-preview.png" alt="界面预览" width="90%" />
+<img src="./docs/hero-pony.png" alt="紫悦立绘" width="78%" />
 
 </div>
 
 ---
 
+## 界面
+
+<img src="./docs/studio-preview.png" alt="工作室界面" width="100%" />
+
+左边是 3D 视口，下面分区：生成、形象、五官、发型、装扮、导出。手机上也是这一套，视口在上、面板在下。
+
 ## 能做什么
+
+### 照片变小马
+
+选一张正脸照（最多 4 张，侧面/背面一起选更好认马尾、丸子）。照片只在你自己的浏览器里处理，不上传。
+
+- 真人：MediaPipe 关键点 + 人像分割，读发色、肤色、瞳色（虹膜和眼白对比）、刘海和长短
+- 动漫：另走检测路径，能认出常见双马尾等
+- 生成完还能接着手改
+
+### 手搓造型
+
+| 部分 | 内容 |
+| :--- | :--- |
+| 身体 | 陆马 / 飞马 / 独角兽 / 天角兽 / 夜骐，体型滑条，8 个动画角色预设 |
+| 发型 | 11 套鬃毛 + 6 套尾巴；整片合成曲面，不是一根根管子飘在头上 |
+| 发缕 | 点选、拖发根、旋转、复制；粗细 / 卷度 / 挑染可调 |
+| 眼睛 | 6 种眼型、表情和嘴巴分开选，可混搭 |
+| 配饰 | 头饰、眼镜、颈饰、袜靴；位置可平移、旋转 |
+| 标志 | 预设或自己传图，直接在马身上拖 |
+
+### 导出
+
+透明底 PNG、带网页二维码的竖版海报、`.glb`（本站导出的导回来还能继续改）、JSON 存档。
 
 <table>
 <tr>
-<td width="55%" valign="top">
+<td width="42%" valign="top" align="center">
 
-**照片变小马**
-上传一张正脸图，本地跑 MediaPipe 的人脸关键点（478 点）和人像分割，照片不会上传到任何服务器。程序会从头发像素里取出主色和两档挑染，按头发区域的宽高、边缘纹理和额前覆盖情况挑一套接近的发型（比如中分、斜刘海、齐刘海、长直发或卷发），再顺带识别肤色、瞳色、眼镜和围巾，最后用照片里的颜色画一枚可爱标志。自动生成完不满意的地方可以继续手调。
+<img src="./docs/poster-preview.jpg" alt="分享海报" width="92%" />
 
-**按缕调头发**
-内置 11 套发型模板（直发齐刘海、短碎发、蓬蓬卷、大波浪、侧披长发、低马尾、姬发、中分、双马尾、丸子头、狼尾）。每一缕头发都是一条独立的 3D 样条管：点哪缕就只显示哪缕的控制点，拖粉色发根可以整缕挪位置，按 `R` 绕根部转角度，按 `Ctrl + D` 复制当前这缕。想自己加头发的话，可以从长发、齐刘海、碎刘海、鬓发、外翘碎发、卷发、马尾、丸子、呆毛里选一种直接往头上加，勾选「对称」会左右各加一缕。
-
-**眼睛和嘴巴分开选**
-6 种基础眼型（圆眼、猫眼、垂眼、半眯、方圆眼、竖瞳），4 种高光。表情拆成了眼睛（正常、笑眼、眯眼、眨眼、半眯、睁大、委屈、瞪眼）和嘴巴（微笑、抿嘴、咧嘴、张嘴笑、吐舌、坏笑、O 型、撇嘴、不满）两组，可以随便混搭，外加一个脸红开关。
-
-**标志、配饰和导出**
-臀部的可爱标志能换预设图案，也能自己传图片上去，直接在马身上拖动改位置。头饰、眼镜、颈饰、袜靴四个槽位各自能调大小和颜色。捏好之后可以存透明底 PNG、导出带网址二维码的 2:3 竖版海报、导出 `.glb` 模型，或者存成 JSON 以后接着改。
+<sub>分享海报，底部有二维码</sub>
 
 </td>
-<td width="45%" valign="top" align="center">
+<td width="58%" valign="top" align="center">
 
-<img src="./docs/poster-preview.png" alt="分享海报预览" width="94%" />
+<img src="./docs/manes-gallery.jpg" alt="11 种发型" width="70%" />
 
-<br />
-<sub>点顶部「分享」生成的竖版海报，底部自带当前网页二维码</sub>
+<sub>11 种鬃毛模板</sub>
 
 </td>
 </tr>
 </table>
 
-## 操作说明
+## 角色一览
+
+<img src="./docs/characters-gallery.jpg" alt="八个角色预设" width="100%" />
+
+紫悦、云宝、碧琪、珍奇、柔柔、苹果嘉儿、宇宙公主、夜卫。
+
+## 操作
 
 | 操作 | 说明 |
 | :--- | :--- |
-| 左键拖动 / 右键拖动 / 滚轮 | 旋转 / 平移 / 缩放镜头 |
-| 切到「鬃毛」模式，点一缕头发 | 选中这缕头发并显示控制点，粉色球是发根 |
-| 拖粉色发根 | 整缕头发平移 |
-| `G` / `R`（鬃毛模式） | 在「移动控制点」和「绕发根旋转整缕」之间切换 |
-| `Ctrl + D`（鬃毛模式） | 复制当前选中的这缕头发 |
-| 切到「眼睛」模式，在眼睛上拖动 | 让视线跟着鼠标走 |
-| 切到「标志」模式，在臀部拖动 | 挪动可爱标志的位置 |
-| `Ctrl + Z` / `Ctrl + Y` | 撤销 / 重做 |
+| 拖动 / 右键 / 滚轮 | 旋转 / 平移 / 缩放 |
+| 「鬃毛」模式点一缕 | 只显示这缕的控制点；粉球是发根 |
+| 拖粉球 / `R` / `Ctrl+D` | 平移 / 绕根旋转 / 复制 |
+| 「眼睛」模式拖眼睛 | 视线跟着走 |
+| 「标志」「配饰」模式 | 在身上拖位置、转角度 |
+| `Ctrl+Z` / `Ctrl+Y` | 撤销 / 重做 |
 
 ## 本地运行
 
-需要 Node.js 18 或更高版本。
+需要 Node.js 18+。首次 `dev` / `build` 会自动拉取 MediaPipe 模型到 `public/`（已写进 `.gitignore`）。
 
 ```bash
 git clone https://github.com/bolt2012-china/PonyVerse-3D.git
@@ -73,40 +98,45 @@ npm install
 npm run dev
 ```
 
-打包静态文件：
-
 ```bash
-npm run build
+npm run build   # 输出在 dist/
 ```
 
-生成的文件在 `dist/` 下。仓库里带了 `.github/workflows/deploy.yml`，推到 `main` 分支会自动部署到 GitHub Pages。
+推到 `main` 后，GitHub Actions 会部署到 Pages。
 
 ## 代码结构
 
 ```text
 src/
-├── main.ts                                 # 入口、面板事件、撤销栈、分享弹窗
-├── style.css                               # 界面样式
+├── main.ts                      # 入口、面板、撤销、分享
+├── style.css
 ├── core/
-│   ├── SceneManager.ts                     # Three.js 场景、卡通明暗、描边、离屏立绘渲染
-│   ├── PonyMeshBuilder.ts                  # 身体、翅膀、角、嘴型、腮红网格
-│   ├── SplineHairSystem.ts                 # 样条发缕网格、齐切封口、飘动动画
-│   ├── EyeSystem.ts                        # Canvas 绘制眼型、高光、眼皮和眉毛
-│   ├── CutieMarkSystem.ts                  # 臀部贴花投影
-│   └── DirectEditController.ts             # 视口内拖拽发缕、视线和贴花
+│   ├── SceneManager.ts          # 场景、卡通明暗、描边、立绘
+│   ├── PonyMeshBuilder.ts       # 身体 / 翅膀 / 角 / 嘴
+│   ├── HairMass.ts              # 发束合成曲面（SDF + surface nets）
+│   ├── hairMass.worker.ts       # 精细头发后台计算
+│   ├── SplineHairSystem.ts      # 发缕编辑、草稿预览、飘动
+│   ├── SdfSculpt.ts             # 身体 / 头发共用的网格化
+│   ├── EyeSystem.ts             # Canvas 眼型与表情
+│   ├── CutieMarkSystem.ts
+│   └── DirectEditController.ts  # 视口拖拽
 ├── data/
-│   ├── mlpLorePresets.ts                   # 角色预设、发型与尾型数据
-│   └── strandTemplates.ts                  # 单缕加发模板与左右镜像
+│   ├── mlpLorePresets.ts        # 角色、发型、尾巴
+│   ├── strandTemplates.ts       # 单缕加发
+│   └── studioPalettes.ts        # 随机配色
 ├── services/
-│   ├── CharacterPonifier.ts                # 照片转小马的颜色与比例提取
-│   ├── FaceLandmarkService.ts              # MediaPipe 人脸关键点
-│   ├── PortraitSegmentationService.ts      # MediaPipe 人像分割
-│   ├── SharePoster.ts                      # 分享海报与二维码绘制
-│   └── Hunyuan3DService.ts                 # 可选的本地 Hunyuan3D 接口
-├── types/pony.ts                           # 类型定义
-└── utils/exporters.ts                      # PNG / GLB / JSON 导出
+│   ├── CharacterPonifier.ts     # 照片 → 小马
+│   ├── AnimeFaceDetector.ts     # 动漫脸检测
+│   ├── AnimeFaceReader.ts
+│   ├── HairSilhouette.ts        # 多视角头发轮廓
+│   ├── FaceLandmarkService.ts
+│   ├── PortraitSegmentationService.ts
+│   ├── SharePoster.ts
+│   └── Hunyuan3DService.ts      # 可选本地接口
+├── types/pony.ts
+└── utils/exporters.ts           # PNG / GLB / JSON
 ```
 
 ## 开源许可
 
-[MIT](./LICENSE)。用到了 [Three.js](https://github.com/mrdoob/three.js)（MIT）、[@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe)（Apache-2.0）和 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)（MIT）。
+[MIT](./LICENSE)。用到了 [Three.js](https://github.com/mrdoob/three.js)（MIT）、[@mediapipe/tasks-vision](https://github.com/google-ai-edge/mediapipe)（Apache-2.0）、[lbpcascade_animeface](https://github.com/nagadomi/lbpcascade_animeface)（相关许可证见上游）和 [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator)（MIT）。
